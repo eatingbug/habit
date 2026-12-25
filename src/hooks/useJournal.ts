@@ -274,7 +274,7 @@ export function useJournal({ today = localToday() }: { today?: string } = {}): J
     return () => {
       cancelled = true;
     };
-  }, [repository, today, version]);
+  }, [repository, today, version, reload, report, clear]);
 
   // Nothing written at all: the empty screen, with no chips over it (§6.0 Icons). Not
   // while loading, and not after a failed read, which would claim the user has no rows.

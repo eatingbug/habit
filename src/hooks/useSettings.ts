@@ -75,7 +75,7 @@ export function useSettings({ today = localToday() }: { today?: string } = {}): 
     return () => {
       cancelled = true;
     };
-  }, [repository, version]);
+  }, [repository, version, reload, report, clear]);
 
   function restore(habit: Habit): Promise<void> {
     return attempt(SAVE_FAILED_NOTE, async () => {

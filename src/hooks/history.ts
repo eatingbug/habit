@@ -90,7 +90,7 @@ function useLoad(today: string, habitId?: string): Histories {
     return () => {
       cancelled = true;
     };
-  }, [repository, habitId, today, version]);
+  }, [repository, habitId, today, version, reload, report, clear]);
 
   return { histories, loading, failure, reload };
 }

@@ -10,6 +10,7 @@ import { RepositoryProvider } from '@/context/RepositoryContext';
 import { LocalRepository, MemoryKV, type HabitRepository } from '@/data';
 import type { FreeLog, Habit, HabitEntry, ReflectionSession } from '@/models';
 
+import { useFailure } from './failure';
 import { useDashboard } from './useDashboard';
 import { useHabitDetail } from './useHabitDetail';
 import { useToday } from './useToday';
@@ -256,5 +257,19 @@ describe('쓰기 실패 — 삼켜지지 않는다 (#51)', () => {
 
     await waitFor(() => expect(result.current.journal[0].rows).toHaveLength(1));
     expect(result.current.failure?.message).toBe(SAVE_FAILED_NOTE);
+  });
+});
+
+describe('useFailure', () => {
+  /** 읽기 효과의 의존성이다. 렌더마다 바뀌면 효과가 다시 돌아 끝없이 읽는다 (#167). */
+  it('report 와 clear 의 참조는 다시 렌더해도 같다', () => {
+    const { result } = renderHook(() => useFailure());
+    const { report, clear } = result.current;
+
+    act(() => report(LOAD_FAILED_NOTE, () => {}));
+
+    expect(result.current.failure?.message).toBe(LOAD_FAILED_NOTE);
+    expect(result.current.report).toBe(report);
+    expect(result.current.clear).toBe(clear);
   });
 });
