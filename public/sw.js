@@ -61,3 +61,29 @@ self.addEventListener('fetch', (event) => {
       .catch(() => caches.match(event.request))
   );
 });
+
+/**
+ * 습관 알림 (#187, ADR-0012). 보낼지 말지는 서버가 정하고, 여기서는 받은 것을 띄우기만 한다.
+ * `tag` 는 습관 id 다. 같은 습관의 지난 알림은 새 알림으로 바뀐다. `renotify` 가 없으면
+ * 어제 알림을 지우지 않은 날에는 오늘 알림이 소리 없이 바뀌기만 한다.
+ */
+self.addEventListener('push', (event) => {
+  const { title, body, tag } = event.data.json();
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body,
+      tag,
+      renotify: true,
+      icon: '/icons/icon-192.png',
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(
+    self.clients
+      .matchAll({ type: 'window', includeUncontrolled: true })
+      .then(([open]) => (open ? open.focus() : self.clients.openWindow('/today')))
+  );
+});

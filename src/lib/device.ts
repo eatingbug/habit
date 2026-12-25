@@ -147,3 +147,8 @@ export function newId(): string {
 export function deviceUtcOffsetMinutes(): number {
   return -new Date().getTimezoneOffset();
 }
+
+/** The device's IANA time zone name, e.g. 'Asia/Seoul'. */
+export function deviceTimeZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone;
+}

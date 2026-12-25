@@ -1292,7 +1292,8 @@ Artboards: `ReNewHabit` (count), `ReNewHabitYesNo` (yes/no).
 On screen (#102, #103, #110):
 
 - One screen. A close button, the title "습관 만들기" and one line under it: "나중에 언제든 고칠 수 있어요".
-- Fields, in order: 이름, 측정 방식, 최소량 and 목표, 언제·어디서, 능력치, 이유.
+- Fields, in order: 이름, 측정 방식, 최소량 and 목표, 언제·어디서, 알림, 능력치, 이유.
+- 알림 is a switch, off by default (ADR-0011). Turning it on asks for the browser's permission and shows the hour and the minute in ten-minute steps. The design edit sheet (§6.5) carries the same field. A browser that cannot receive reminders says why: permission refused, or an iPhone outside the home-screen app. A build without `EXPO_PUBLIC_VAPID_PUBLIC_KEY` hides the field.
 - 목표, 언제·어디서 and 이유 carry "· 선택".
 - Each field's explanation moves to a `?` beside its name. Placeholder examples stay inside the fields.
 - 이름 has an icon button on its left. It picks the habit icon. An empty icon falls back to the stat's icon.

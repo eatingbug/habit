@@ -43,7 +43,7 @@ import { deriveStatusLight, type StatusLight } from '@/domain/statusLight';
 import { computeStreak, engagementStreak, longestStreak, showedUpDays } from '@/domain/streak';
 import { weeklyActualTotals } from '@/domain/weekly';
 import { localClock, localNoonOn, localToday, newId } from '@/lib/device';
-import type { DayState, Habit, HabitEntry, SkipReason, Stat } from '@/models';
+import type { DayState, Habit, HabitEntry, Reminder, SkipReason, Stat } from '@/models';
 import type { Palette } from '@/theme/redesignTokens';
 
 import { useFailure, type Failure } from './failure';
@@ -240,6 +240,7 @@ export interface DesignBox {
   cue?: string;
   method?: string;
   identity?: string;
+  reminder?: Reminder;
   floor: number;
   floorUnit: string;
   target?: number;
@@ -256,6 +257,8 @@ export interface DesignPatch {
   cue?: string | null;
   method?: string | null;
   identity?: string | null;
+  /** `null` turns the reminder off. */
+  reminder?: Reminder | null;
   /** Ignored on a binary habit — its floor is always 1 (§3.2). */
   floor?: number;
   floorUnit?: string;
@@ -750,6 +753,7 @@ export function useHabitDetail(
           cue: habit.cue,
           method: habit.method,
           identity: habit.identity,
+          reminder: habit.reminder,
           floor: habit.floor,
           floorUnit: habit.floorUnit,
           target: effectiveTarget(habit),
@@ -938,6 +942,7 @@ export function useHabitDetail(
       cue: patchedText(habit.cue, patch.cue),
       method: patchedText(habit.method, patch.method),
       identity: patchedText(habit.identity, patch.identity),
+      reminder: patch.reminder === undefined ? habit.reminder : (patch.reminder ?? undefined),
       floor,
       floorUnit,
       target,
