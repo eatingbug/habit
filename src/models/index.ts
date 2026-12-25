@@ -33,6 +33,14 @@ export type HabitKind = 'count' | 'binary';
 
 export type Lifecycle = 'forming' | 'established' | 'paused' | 'archived';
 
+/** ADR-0011 — at most one per habit. Independent of `cue`. */
+export interface Reminder {
+  /** 'HH:MM', 24-hour, minutes a multiple of 10. */
+  time: string;
+  /** IANA name, e.g. 'Asia/Seoul'. Decides which local day the reminder belongs to. */
+  timeZone: string;
+}
+
 /** SPEC §3.2. */
 export interface Habit {
   id: string;
@@ -59,6 +67,8 @@ export interface Habit {
   createdAt: string;
   /** ADR-0003 — non-overlapping, `from` ASC, append-only. */
   pauses?: PauseInterval[];
+  /** Absent ⇒ reminders are off. Kept through a pause or an archive. */
+  reminder?: Reminder;
 }
 
 export type SkipReason = 'cue' | 'floor' | 'exception' | 'identity';
