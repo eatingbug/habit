@@ -7,7 +7,7 @@
 import { createECDH } from 'node:crypto';
 
 import { createClient } from '@supabase/supabase-js';
-import { generateRequestDetails } from 'web-push';
+import { generateRequestDetails, generateVAPIDKeys } from 'web-push';
 
 import { reminderBody } from '../../../src/config/reminderCopy.ts';
 import { fromHabitRow, readAllPages, type HabitRow } from '../../../src/data/SupabaseRepository.ts';
@@ -27,9 +27,15 @@ const db = createClient(
   { auth: { persistSession: false, autoRefreshToken: false } },
 );
 
-function vapidDetails() {
-  const privateKey = Deno.env.get('VAPID_PRIVATE_KEY');
-  if (!privateKey) throw new Error('VAPID_PRIVATE_KEY is not set');
+/**
+ * 발송에 서명하는 키. 비공개 키는 Vault에만 있고, 처음 부를 때 한 번 정해진다. 새로 만든
+ * 키는 Vault에 키가 없을 때만 저장되고, 이미 있으면 버려진다.
+ */
+async function vapidDetails() {
+  const { data: privateKey, error } = await db.rpc('reminder_vapid_private_key', {
+    candidate: generateVAPIDKeys().privateKey,
+  });
+  if (error) throw error;
   const pair = createECDH('prime256v1');
   pair.setPrivateKey(privateKey, 'base64url');
   return { subject: VAPID_SUBJECT, publicKey: pair.getPublicKey('base64url'), privateKey };
@@ -49,7 +55,7 @@ function dueOf(row: OwnedHabitRow, closed: ReminderDay[], now: Date): ReminderDa
 async function push(
   subscription: SubscriptionRow,
   payload: string,
-  vapid: ReturnType<typeof vapidDetails>,
+  vapid: Awaited<ReturnType<typeof vapidDetails>>,
 ): Promise<boolean> {
   const { endpoint, p256dh, auth } = subscription;
   const request = generateRequestDetails({ endpoint, keys: { p256dh, auth } }, payload, {
@@ -76,7 +82,7 @@ async function push(
 async function remind(
   row: OwnedHabitRow,
   now: Date,
-  vapid: ReturnType<typeof vapidDetails>,
+  vapid: Awaited<ReturnType<typeof vapidDetails>>,
 ): Promise<boolean> {
   const candidate = dueOf(row, [], now);
   if (candidate == null) return false;
@@ -116,7 +122,7 @@ Deno.serve(async (request) => {
   if (trusted !== true) return new Response('Unauthorized', { status: 401 });
 
   const now = new Date();
-  const vapid = vapidDetails();
+  const vapid = await vapidDetails();
   const habits = await readAllPages<OwnedHabitRow>('sendReminders', (from, to) =>
     db.from('habits').select('*').not('reminder_time', 'is', null).order('id').range(from, to),
   );
@@ -124,6 +130,7 @@ Deno.serve(async (request) => {
   for (const result of results) if (result.status === 'rejected') console.error(result.reason);
 
   return Response.json({
+    publicKey: vapid.publicKey,
     sent: results.filter((result) => result.status === 'fulfilled' && result.value).length,
     failed: results.filter((result) => result.status === 'rejected').length,
   });
