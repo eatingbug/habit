@@ -4,6 +4,7 @@
  * 무엇을 보낼지는 `dueReminders` 한 곳에서만 정한다. 이 파일은 읽고, 보내고, 기록한다.
  * `deno.json`의 상대 경로 항목은 `src/`의 확장자 없는 import를 Deno가 찾게 한다.
  */
+import { Buffer } from 'node:buffer';
 import { createECDH } from 'node:crypto';
 
 import { createClient } from '@supabase/supabase-js';
@@ -37,7 +38,8 @@ async function vapidDetails() {
   });
   if (error) throw error;
   const pair = createECDH('prime256v1');
-  pair.setPrivateKey(privateKey, 'base64url');
+  // Supabase의 Deno는 여기서 문자열을 받지 않는다.
+  pair.setPrivateKey(Buffer.from(privateKey, 'base64url'));
   return { subject: VAPID_SUBJECT, publicKey: pair.getPublicKey('base64url'), privateKey };
 }
 
