@@ -1,0 +1,11 @@
+{
+  "imports": {
+    "@supabase/supabase-js": "npm:@supabase/supabase-js@2.116.0",
+    "web-push": "npm:web-push@4.0.0",
+    "@/models": "../../../src/models/index.ts",
+    "../../../src/domain/classify": "../../../src/domain/classify.ts",
+    "../../../src/domain/dates": "../../../src/domain/dates.ts",
+    "../../../src/domain/feed": "../../../src/domain/feed.ts",
+    "../../../src/data/HabitRepository": "../../../src/data/HabitRepository.ts"
+  }
+}
