@@ -783,7 +783,7 @@ export function useToday({
     return () => {
       cancelled = true;
     };
-  }, [repository, date, freeVersion]);
+  }, [repository, date, freeVersion, reload, report, clear]);
 
   const loaded = snapshotOf(
     histories.histories,
