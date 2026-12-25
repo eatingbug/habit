@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { Keyboard, StyleSheet, Text, View } from 'react-native';
 
-import { Button, FormField, InputField, Sheet } from '@/components/re';
+import { Button, FormField, InputField, ReminderField, Sheet } from '@/components/re';
 import { NEW_HABIT_COPY, SAVE_FAILED_NOTE, SCREEN_WORDS, TODAY_COPY, TOOLTIPS } from '@/config/copy';
 import type { DesignErrors, DesignPatch, DetailDesignSheet } from '@/hooks/useHabitDetail';
+import { useReminderField } from '@/hooks/useReminderField';
 import { TYPE } from '@/theme/redesignTokens';
 import { useTheme } from '@/theme/ThemeProvider';
 
@@ -11,7 +12,7 @@ import { useTheme } from '@/theme/ThemeProvider';
 const AMOUNT_WIDTH = 120;
 
 /**
- * The design card's edit sheet (수정, SPEC §6.5 Design card): 언제, 어떻게, 최소량 and 목표
+ * The design card's edit sheet (수정, SPEC §6.5 Design card): 언제, 알림, 어떻게, 최소량 and 목표
  * (count habits only), and 이유. The hook validates and writes (`saveDesign`), and
  * closes the sheet once the edit is stored; refused fields show their message here.
  */
@@ -28,6 +29,7 @@ export function DesignSheet({
   const { design } = sheet;
   const copy = NEW_HABIT_COPY;
   const [cue, setCue] = useState(design.cue ?? '');
+  const reminder = useReminderField(design.reminder);
   const [method, setMethod] = useState(design.method ?? '');
   const [identity, setIdentity] = useState(design.identity ?? '');
   const [floor, setFloor] = useState(`${design.floor}`);
@@ -47,6 +49,7 @@ export function DesignSheet({
         // A blank box clears the field; both are optional.
         cue: cue.trim().length > 0 ? cue : null,
         method: method.trim().length > 0 ? method : null,
+        reminder: reminder.value ?? null,
         identity: identity.trim().length > 0 ? identity : null,
         // Omitted for a yes/no habit, whose amounts this form never showed.
         ...(design.editsAmounts
@@ -71,6 +74,8 @@ export function DesignSheet({
           accessibilityLabel={SCREEN_WORDS.cue}
         />
       </FormField>
+
+      <ReminderField field={reminder} />
 
       <FormField label={SCREEN_WORDS.method} optional={copy.optional} help={TOOLTIPS.method}>
         <InputField
@@ -131,7 +136,7 @@ export function DesignSheet({
         />
       </FormField>
 
-      <Button label={TODAY_COPY.save} variant="pri" block disabled={saving} onPress={() => void submit()} />
+      <Button label={TODAY_COPY.save} variant="pri" block disabled={saving || reminder.busy} onPress={() => void submit()} />
       {saveError != null && <Text style={[TYPE.body, { color: redesign.critInk }]}>{saveError}</Text>}
     </Sheet>
   );

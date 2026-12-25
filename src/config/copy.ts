@@ -1024,6 +1024,27 @@ export const NEW_HABIT_COPY = {
   },
 } as const;
 
+/** 습관 만들기와 습관 수정의 알림 칸 (#187). */
+export const REMINDER_COPY = {
+  label: '알림 받기',
+  hint: '그때까지 기록이 없으면 알려 줘요',
+  /** 시와 분 선택 칸의 접근성 이름. */
+  hour: '알림 시',
+  minute: '알림 분',
+  denied: '알림이 막혀 있어요. 브라우저 설정에서 알림을 허용해 주세요.',
+  needsHomeScreen: '홈 화면에 추가하면 알림을 받을 수 있어요.',
+  failed: '알림을 켜지 못했어요. 잠시 뒤 다시 눌러 주세요.',
+} as const;
+
+/** "오전 12시", "오후 9시". `hour`는 0부터 23이다. */
+export function reminderHourLabel(hour: number): string {
+  return `${hour < 12 ? '오전' : '오후'} ${hour % 12 === 0 ? 12 : hour % 12}시`;
+}
+
+export function reminderMinuteLabel(minute: string): string {
+  return `${minute}분`;
+}
+
 /** 아이콘 시트가 늘어놓는 습관 아이콘. 능력치 아이콘 셋을 포함한다. */
 export const NEW_HABIT_ICONS = [
   '💪', '🏃', '🚶', '🧘', '📖', '✍️', '🧠', '💻',

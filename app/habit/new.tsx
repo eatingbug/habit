@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Button, ChoiceChip, FormField, IconButton, InputField, SegmentedControl } from '@/components/re';
+import { Button, ChoiceChip, FormField, IconButton, InputField, ReminderField, SegmentedControl } from '@/components/re';
 import { IconSheet } from '@/components/newHabit/IconSheet';
 import { ICON_LABELS } from '@/config/copy';
 import { useNewHabit } from '@/hooks/useNewHabit';
@@ -127,6 +127,8 @@ export default function NewHabit() {
           />
         </FormField>
 
+        <ReminderField field={form.reminder} />
+
         <FormField label={copy.labels.method} optional={copy.optional} help={tooltips.method}>
           <InputField
             value={form.method}
@@ -169,7 +171,7 @@ export default function NewHabit() {
           label={copy.submit}
           variant="pri"
           block
-          disabled={form.saving}
+          disabled={form.saving || form.reminder.busy}
           onPress={() => void submit()}
           style={styles.submit}
         />

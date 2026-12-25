@@ -1104,6 +1104,24 @@ describe('useHabitDetail — the design box (D13, AC 8)', () => {
     expect(result.current.design?.identity).toBe('몸 쓰는 사람');
   });
 
+  it('keeps the reminder when the patch leaves it out, and null turns it off', async () => {
+    const reminder = { time: '21:30', timeZone: 'Asia/Seoul' };
+    const result = await detail(await seed(habit()));
+
+    await act(async () => {
+      await result.current.saveDesign({ reminder });
+    });
+    await act(async () => {
+      await result.current.saveDesign({ cue: '자기 전' });
+    });
+    expect(result.current.design?.reminder).toEqual(reminder);
+
+    await act(async () => {
+      await result.current.saveDesign({ reminder: null });
+    });
+    expect(result.current.design?.reminder).toBeUndefined();
+  });
+
   it('refuses a floor below 1 and a target at or under the floor, writing nothing', async () => {
     const result = await detail(await seed(habit()));
 

@@ -4,7 +4,10 @@ import { habitIcon, NEW_HABIT_COPY, NEW_HABIT_ICONS, SAVE_FAILED_NOTE, TOOLTIPS 
 import { TUNING } from '@/config/tuning';
 import { useRepository } from '@/context/RepositoryContext';
 import { newId } from '@/lib/device';
+import type { ReminderPush } from '@/lib/reminderPush';
 import type { Habit, HabitKind } from '@/models';
+
+import { useReminderField, type ReminderFieldView } from './useReminderField';
 
 /**
  * The New habit screen's form — SPEC §6.6, `ReNewHabit` and `ReNewHabitYesNo` (#130).
@@ -49,6 +52,7 @@ export interface NewHabitView {
   targetUnit: string;
   cue: string;
   setCue(next: string): void;
+  reminder: ReminderFieldView;
   method: string;
   setMethod(next: string): void;
   identity: string;
@@ -82,8 +86,9 @@ const KIND_OPTIONS: NewHabitView['kindOptions'] = [
 
 const FIELD_ERRORS = NEW_HABIT_COPY.errors;
 
-export function useNewHabit(): NewHabitView {
+export function useNewHabit({ push }: { push?: ReminderPush } = {}): NewHabitView {
   const repository = useRepository();
+  const reminder = useReminderField(undefined, push);
 
   const [name, setNameValue] = useState('');
   const [kind, setKindValue] = useState<HabitKind>('count');
@@ -160,6 +165,7 @@ export function useNewHabit(): NewHabitView {
         ...(method.trim().length > 0 ? { method: method.trim() } : {}),
         ...(trimmedIdentity.length > 0 ? { identity: trimmedIdentity } : {}),
         ...(pickedIcon != null ? { icon: pickedIcon } : {}),
+        ...(reminder.value != null ? { reminder: reminder.value } : {}),
         lifecycle: 'forming',
         createdAt: new Date().toISOString(),
       },
@@ -226,6 +232,7 @@ export function useNewHabit(): NewHabitView {
     targetUnit: floorUnit.trim(),
     cue,
     setCue,
+    reminder,
     method,
     setMethod,
     identity,
