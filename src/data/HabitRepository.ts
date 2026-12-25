@@ -1,4 +1,4 @@
-import type { FreeLog, Habit, HabitEntry, ReflectionSession } from '@/models';
+import type { FreeLog, Habit, HabitEntry, ReflectionSession, ReminderSubscription } from '@/models';
 
 /**
  * The single persistence seam — SPEC §5.1, given verbatim there.
@@ -33,4 +33,8 @@ export interface HabitRepository {
   // Reflection sessions
   getReflectionSessions(habitId: string): Promise<ReflectionSession[]>;
   upsertReflectionSession(session: ReflectionSession): Promise<void>;
+
+  // Reminders
+  /** Make this browser one of my reminder devices. Saving it again is harmless. */
+  saveReminderSubscription(subscription: ReminderSubscription): Promise<void>;
 }

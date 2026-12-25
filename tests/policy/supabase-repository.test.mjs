@@ -110,6 +110,7 @@ function fullHabit(id) {
     lifecycle: 'established',
     createdAt: '1970-02-01T12:00:00.000Z',
     pauses: [{ from: '1970-02-05', to: '1970-02-07', resumeTo: 'established' }],
+    reminder: { time: '21:30', timeZone: 'Asia/Seoul' },
   };
 }
 
@@ -140,7 +141,7 @@ describe('habits — upsertHabit · getHabits · getHabit · deleteHabit', () =>
     const loaded = await repo.getHabit(habit.id);
     // 통째 비교가 요점이다: 키가 하나라도 더 생기면 여기서 깨진다.
     assert.deepStrictEqual(loaded, habit);
-    for (const key of ['target', 'cue', 'method', 'identity', 'icon', 'pauses']) {
+    for (const key of ['target', 'cue', 'method', 'identity', 'icon', 'pauses', 'reminder']) {
       assert.ok(!(key in loaded), `${key} 키가 생겼다 — LocalRepository 는 만들지 않는다`);
     }
   });
@@ -580,5 +581,67 @@ describe('habit order — #185', () => {
       await otherRepo.deleteHabit(foreign.id);
       await other.auth.signOut();
     }
+  });
+});
+
+describe('reminders — #187', () => {
+  const PREFIX = 'https://push.example/repo-roundtrip-test/';
+  const subscription = () => ({ endpoint: `${PREFIX}${uuid()}`, p256dh: 'key', auth: 'secret' });
+  const read = (as, endpoint) =>
+    as.from('push_subscriptions').select('endpoint, p256dh, auth').eq('endpoint', endpoint);
+
+  let other;
+
+  before(async () => {
+    other = createClient(SUPABASE_URL, PUBLISHABLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { error } = await other.auth.signInWithPassword(ACCOUNTS.B);
+    assert.equal(error, null);
+  });
+
+  after(async () => {
+    for (const as of [client, other]) {
+      await as.from('push_subscriptions').delete().like('endpoint', `${PREFIX}%`);
+    }
+    await other.auth.signOut();
+  });
+
+  it('refuses a minute that is not a multiple of ten', async () => {
+    const habit = { ...minimalHabit(), reminder: { time: '21:05', timeZone: 'Asia/Seoul' } };
+    await assert.rejects(repo.upsertHabit(habit), /SupabaseRepository\.upsertHabit/);
+  });
+
+  it('saves a subscription, and saving it again replaces its keys', async () => {
+    const mine = subscription();
+    await repo.saveReminderSubscription(mine);
+    await repo.saveReminderSubscription({ ...mine, auth: 'rotated' });
+    assert.deepEqual((await read(client, mine.endpoint)).data, [{ ...mine, auth: 'rotated' }]);
+  });
+
+  it('A cannot read, delete or directly write B’s subscription', async () => {
+    const theirs = subscription();
+    await new SupabaseRepository(other, OFFSET).saveReminderSubscription(theirs);
+
+    assert.deepEqual((await read(client, theirs.endpoint)).data, []);
+    await client.from('push_subscriptions').delete().eq('endpoint', theirs.endpoint);
+    const forged = await client.from('push_subscriptions').insert({ ...subscription(), user_id: uid });
+    assert.equal(forged.error?.code, '42501');
+    assert.deepEqual((await read(other, theirs.endpoint)).data, [theirs]);
+  });
+
+  it('a browser that changes accounts stops being the previous account’s device', async () => {
+    const shared = subscription();
+    await new SupabaseRepository(other, OFFSET).saveReminderSubscription(shared);
+    await repo.saveReminderSubscription(shared);
+    assert.deepEqual((await read(other, shared.endpoint)).data, []);
+    assert.deepEqual((await read(client, shared.endpoint)).data, [shared]);
+  });
+
+  it('a signed-in user can neither read nor write reminder_deliveries', async () => {
+    const habit = minimalHabit();
+    await repo.upsertHabit(habit);
+    const table = () => client.from('reminder_deliveries');
+    assert.equal((await table().select('*')).error?.code, '42501');
+    const written = await table().insert({ habit_id: habit.id, local_date: SENTINEL_DATE });
+    assert.equal(written.error?.code, '42501');
   });
 });

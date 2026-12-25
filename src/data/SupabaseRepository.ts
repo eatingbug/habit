@@ -12,6 +12,7 @@ import type {
   PauseInterval,
   ReflectionAction,
   ReflectionSession,
+  ReminderSubscription,
   SkipReason,
 } from '@/models';
 
@@ -81,6 +82,8 @@ type HabitRow = {
   lifecycle: Lifecycle;
   created_at: string;
   pauses: PauseInterval[];
+  reminder_time: string | null;
+  reminder_time_zone: string | null;
 };
 
 type HabitEntryRow = {
@@ -227,6 +230,8 @@ function toHabitRow(habit: Habit): HabitRow {
     lifecycle: habit.lifecycle,
     created_at: habit.createdAt,
     pauses: habit.pauses ?? [],
+    reminder_time: habit.reminder?.time ?? null,
+    reminder_time_zone: habit.reminder?.timeZone ?? null,
   };
 }
 
@@ -254,6 +259,11 @@ function fromHabitRow(row: HabitRow): Habit {
     ...present('identity', row.identity),
     ...present('icon', row.icon),
     ...present('pauses', row.pauses.length === 0 ? null : row.pauses),
+    // Both columns or neither: `habits_reminder_both_or_neither`.
+    ...present(
+      'reminder',
+      row.reminder_time == null ? null : { time: row.reminder_time, timeZone: row.reminder_time_zone! },
+    ),
   };
 }
 
@@ -482,5 +492,16 @@ export class SupabaseRepository implements HabitRepository {
     };
     const { error } = await this.client.from('reflection_sessions').upsert(row);
     raiseIfFailed('upsertReflectionSession', error);
+  }
+
+  // --- Reminders ------------------------------------------------------------
+
+  /**
+   * An RPC, not an upsert: when a browser changes accounts its endpoint stays the same,
+   * and RLS would refuse to move the previous account's row.
+   */
+  async saveReminderSubscription(subscription: ReminderSubscription): Promise<void> {
+    const { error } = await this.client.rpc('save_push_subscription', subscription);
+    raiseIfFailed('saveReminderSubscription', error);
   }
 }
