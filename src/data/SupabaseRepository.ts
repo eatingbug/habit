@@ -67,7 +67,7 @@ import type { HabitRepository } from './HabitRepository';
  * `SupabaseClient` hands back `any` and `tsc` would check the mappers against
  * nothing.
  */
-type HabitRow = {
+export type HabitRow = {
   id: string;
   name: string;
   stat_id: string;
@@ -164,7 +164,7 @@ type Page = { data: unknown[] | null; error: { message: string } | null };
  * relation lets Postgres choose a different row order per request, which duplicates
  * some rows across page boundaries and drops others entirely.
  */
-async function readAllPages<Row>(
+export async function readAllPages<Row>(
   method: string,
   page: (from: number, to: number) => PromiseLike<Page>,
 ): Promise<Row[]> {
@@ -243,7 +243,7 @@ function toHabitRow(habit: Habit): HabitRow {
  * implementation over. (Not a one-line switch: ADR-0005's section headed
  * `"한 줄 교체" 약속이 깨진다` retired that promise.)
  */
-function fromHabitRow(row: HabitRow): Habit {
+export function fromHabitRow(row: HabitRow): Habit {
   return {
     id: row.id,
     name: row.name,

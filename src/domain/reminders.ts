@@ -1,4 +1,4 @@
-import type { Habit, HabitEntry } from '@/models';
+import type { Habit } from '@/models';
 
 import { isDateInScope } from './classify';
 
@@ -29,7 +29,7 @@ const SEND_WINDOW_MINUTES = 60;
  */
 export function dueReminders(
   habits: Habit[],
-  entries: HabitEntry[],
+  entries: ReminderDay[],
   deliveries: ReminderDay[],
   now: Date,
 ): ReminderDay[] {
