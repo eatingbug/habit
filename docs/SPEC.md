@@ -974,7 +974,7 @@ Artboards: the tab bar at the bottom of `ReToday`, `ReDashboard` and `ReJournal`
 - The selected tab is `accent` `ink`. The others are `muted`.
 - Other screens open from the Dashboard (#95):
   - Settings: ⚙️ at the top right.
-  - Habit Detail: tap a habit row.
+  - Habit Detail: tap a habit row. A habit card on Today opens it too (#175).
   - New habit: the 습관 만들기 button at the bottom.
   - Reflection: the 회고하기 button on a 🔴 habit.
 
@@ -995,7 +995,8 @@ On screen (#90, #91):
   - The banner hides when no habit is blank yesterday.
 - Yesterday list sheet (`ReTodayYesterday`): a bottom sheet with one row per blank habit. Each row has "했어요" and "못 했어요".
 - Habit card: icon, name, the 언제·어디서 value, today's progress ("6 / 10쪽") with a progress bar, and a large `+` button.
-- A card whose floor is met shows "✓ 했어요" and a ✓ button. A card past its target shows "★ 목표까지 했어요" and the progress line "30쪽 · 목표 30쪽".
+- Tap a card: Habit Detail (#175). The round button still opens the record sheet. While the order is being edited, the card does not open.
+- A card whose floor is met shows "✓ 했어요" and a ✓ button. With a target, its progress line shows what is left ("15쪽 · 목표까지 15쪽") and the bar fills toward the target (#175). A card past its target shows "★ 목표까지 했어요" and the progress line "30쪽 · 목표 30쪽".
 - 별 appear only in the toast and the celebration right after a log.
 - No 7-day strip on Today.
 - Today's records fold under "오늘 기록 N개", closed by default.

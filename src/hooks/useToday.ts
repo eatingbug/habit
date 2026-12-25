@@ -47,6 +47,7 @@ import { useFailure, type Failure } from './failure';
 import { useHistories } from './history';
 import {
   draftedEntry,
+  honouredTarget,
   labelOf,
   recordFromSheet as writeRecord,
   recordSheetView,
@@ -104,11 +105,15 @@ export interface TodayHabitRow extends LogAffordances {
   /** "✓ 했어요", "★ 목표까지 했어요" or "− 못 했어요", or `null` (`cardBadge`). */
   badge: string | null;
   /**
-   * "6 / 10쪽", past the target "30쪽 · 목표 30쪽", or "아직이에요" on a yes/no habit
-   * not done yet. `null` on a yes/no habit that is done, whose badge says it all.
+   * "6 / 10쪽", past the floor "15쪽 · 목표까지 15쪽", past the target "30쪽 · 목표 30쪽",
+   * or "아직이에요" on a yes/no habit not done yet. `null` on a yes/no habit that is
+   * done, whose badge says it all.
    */
   progressLine: string | null;
-  /** The bar's fill, 0..1 of the floor. `null` on a yes/no habit, which has no bar. */
+  /**
+   * The bar's fill, 0..1 of the floor, then of the target once the floor is met. `null`
+   * on a yes/no habit, which has no bar.
+   */
   progressRatio: number | null;
   /** The floor is met today: ✓ button, `done` border and bar (§6.0 Visual rules). */
   floorMet: boolean;
@@ -586,6 +591,8 @@ function cardOf(habit: Habit, day: ClassifiedDay | undefined, affordances: LogAf
   const floorMet = isFloorMet(day?.state);
   const { sum, floor } = affordances.progress;
   const isCount = habit.kind === 'count';
+  const target = floorMet ? honouredTarget(habit) : undefined;
+  const goal = target ?? floor;
   const cue = habit.cue?.trim();
 
   return {
@@ -598,12 +605,12 @@ function cardOf(habit: Habit, day: ClassifiedDay | undefined, affordances: LogAf
           sum,
           floor,
           unit: habit.floorUnit,
-          target: day?.state === 'over' ? habit.target : undefined,
+          target,
         })
       : floorMet || day?.state === 'skip'
         ? null
         : DAY_STATE_WORDS.pending,
-    progressRatio: isCount ? Math.min(1, floor > 0 ? sum / floor : 0) : null,
+    progressRatio: isCount ? Math.min(1, goal > 0 ? sum / goal : 0) : null,
     floorMet,
     canLog: isCount || !floorMet,
   };

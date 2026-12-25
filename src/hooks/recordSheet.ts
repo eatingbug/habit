@@ -57,7 +57,7 @@ export interface SkipSheetView {
 }
 
 /** The target the engine honours: count only, strictly above the floor (§3.2). */
-function honouredTarget(habit: Habit): number | undefined {
+export function honouredTarget(habit: Habit): number | undefined {
   return habit.kind === 'count' && habit.target != null && habit.target > habit.floor
     ? habit.target
     : undefined;

@@ -838,7 +838,10 @@ export function cardBadge(state: DayState): string | null {
   return state === 'done' || state === 'over' || state === 'skip' ? dayStateBadge(state) : null;
 }
 
-/** "6 / 10쪽", or past the target "30쪽 · 목표 30쪽" (§6.2 Habit card). */
+/**
+ * "6 / 10쪽", past the floor "15쪽 · 목표까지 15쪽", or past the target "30쪽 · 목표 30쪽"
+ * (§6.2 Habit card).
+ */
 export function cardProgressLine({
   sum,
   floor,
@@ -848,10 +851,14 @@ export function cardProgressLine({
   sum: number;
   floor: number;
   unit: string;
-  /** Given only when the day is `over`. */
+  /** Given only once the floor is met. */
   target?: number;
 }): string {
-  return target != null ? `${sum}${unit} · 목표 ${target}${unit}` : `${sum} / ${floor}${unit}`;
+  if (target == null) return `${sum} / ${floor}${unit}`;
+  // Amounts may be decimal (1.5km), and `3 - 2.1` reads 0.8999999999999999.
+  return sum < target
+    ? `${sum}${unit} · 목표까지 ${Number((target - sum).toFixed(2))}${unit}`
+    : `${sum}${unit} · 목표 ${target}${unit}`;
 }
 
 /** "{어느 날} 못 했어요 · 왜?" — the skip reason sheet's title and the record sheet's link. */
