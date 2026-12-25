@@ -1451,12 +1451,26 @@ describe('useToday', () => {
       await log(result, 'h1', 2);
       await settle(() => expect(rowOf(result.current, 'h1').badge).toBe('✓ 했어요'));
       expect(rowOf(result.current, 'h1')).toMatchObject({
-        progressLine: '5 / 5reps',
-        progressRatio: 1,
+        progressLine: '5reps · 목표까지 3reps',
+        progressRatio: 5 / 8,
         floorMet: true,
         // A count habit whose floor is met keeps its button pressable (§6.2 yes/no path).
         canLog: true,
       });
+    });
+
+    it('keeps counting toward the floor when there is no usable target', async () => {
+      const result = await todayScreen(
+        new LocalRepository(await seed([habit({ target: undefined }), habit({ id: 'h2', target: 3 })])),
+      );
+
+      await log(result, 'h1', 6);
+      await log(result, 'h2', 6);
+
+      await settle(() => expect(rowOf(result.current, 'h2').floorMet).toBe(true));
+      for (const id of ['h1', 'h2']) {
+        expect(rowOf(result.current, id)).toMatchObject({ progressLine: '6 / 5reps', progressRatio: 1 });
+      }
     });
 
     it('reads ★ 목표까지 했어요 and the target line past the target', async () => {

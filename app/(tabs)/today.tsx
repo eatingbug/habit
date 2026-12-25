@@ -127,6 +127,7 @@ export default function Today() {
                 key={row.habit.id}
                 row={row}
                 accessibilityLabel={`${row.habit.name} ${SHEET_COPY.record}`}
+                onOpen={() => router.push(`/habit/${row.habit.id}`)}
                 onPress={() => view.openRecord(row.habit.id)}
                 order={view.orderEditor == null ? undefined : {
                   canMoveUp: view.orderEditor.canMoveUp(row.habit.id),

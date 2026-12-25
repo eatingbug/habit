@@ -600,6 +600,8 @@ describe('오늘 화면 문구 (§6.2)', () => {
     expect(cardBadge('partial')).toBeNull();
     expect(cardBadge('pending')).toBeNull();
     expect(cardProgressLine({ sum: 6, floor: 10, unit: '쪽' })).toBe('6 / 10쪽');
+    expect(cardProgressLine({ sum: 15, floor: 10, unit: '쪽', target: 30 })).toBe('15쪽 · 목표까지 15쪽');
+    expect(cardProgressLine({ sum: 2.1, floor: 1, unit: 'km', target: 3 })).toBe('2.1km · 목표까지 0.9km');
     expect(cardProgressLine({ sum: 30, floor: 10, unit: '쪽', target: 30 })).toBe('30쪽 · 목표 30쪽');
     expect(cueLine('자기 전, 침대 옆에서')).toBe('🕐 언제 · 자기 전, 침대 옆에서');
   });

@@ -8,6 +8,8 @@ import { useTheme } from '@/theme/ThemeProvider';
 
 export interface HabitCardProps {
   row: TodayHabitRow;
+  /** The card itself: Habit Detail. */
+  onOpen: () => void;
   /** `+` or ✓ — opens the record sheet. */
   onPress: () => void;
   /** The button's accessible name, e.g. "독서 기록". */
@@ -25,16 +27,25 @@ export interface HabitCardProps {
  * with its bar on one row, and the round button. Every word and the bar's ratio are the
  * hook's. Compact by ADR-0008: icon 40, button 44, padding 12.
  */
-export function HabitCard({ row, onPress, accessibilityLabel, order }: HabitCardProps) {
+export function HabitCard({ row, onOpen, onPress, accessibilityLabel, order }: HabitCardProps) {
   const { redesign } = useTheme();
   const badgeColor = row.floorMet ? redesign.doneInk : redesign.muted;
 
   return (
     <Card tone={row.floorMet ? 'ok' : undefined} style={styles.card}>
-      <View style={[styles.icon, { backgroundColor: redesign.accentTint }]}>
+      {/* Behind the content, so no control is nested inside it. Off while reordering. */}
+      {order == null && (
+        <Pressable
+          onPress={onOpen}
+          accessibilityRole="button"
+          accessibilityLabel={`${row.habit.name} 상세`}
+          style={StyleSheet.absoluteFill}
+        />
+      )}
+      <View pointerEvents="none" style={[styles.icon, { backgroundColor: redesign.accentTint }]}>
         <Text style={styles.iconText}>{row.icon}</Text>
       </View>
-      <View style={styles.grow}>
+      <View pointerEvents="none" style={styles.grow}>
         <Text style={[TYPE.title, { color: redesign.text }]}>
           {row.habit.name}
           {row.badge != null && (
@@ -107,10 +118,10 @@ const styles = StyleSheet.create({
   icon: { width: 40, height: 40, borderRadius: RADIUS.md, alignItems: 'center', justifyContent: 'center' },
   iconText: { fontSize: 22, lineHeight: 28 },
   grow: { flex: 1, minWidth: 0 },
-  // `.prog` — the progress words and the bar on one row.
-  progress: { flexDirection: 'row', alignItems: 'center', gap: SPACE.sm, marginTop: SPACE.xs },
+  // `.prog` — the progress words and the bar on one row. Long words push the bar below.
+  progress: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: SPACE.sm, marginTop: SPACE.xs },
   progressText: { fontVariant: ['tabular-nums'] },
-  bar: { flex: 1, marginTop: 0 },
+  bar: { flex: 1, minWidth: 48, marginTop: 0 },
   // `.act` — a 44px circle; ✓ at 22/800.
   action: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   check: { color: '#fff', fontSize: 22, fontWeight: '800', lineHeight: 26 },
