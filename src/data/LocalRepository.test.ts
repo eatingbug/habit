@@ -320,6 +320,34 @@ describe('LocalRepository — reflection sessions', () => {
   });
 });
 
+describe('LocalRepository — reminders', () => {
+  const reminder = { time: '21:30', timeZone: 'Asia/Seoul' };
+
+  it('round-trips a reminder, and an upsert without one turns it off', async () => {
+    const repo = makeRepo();
+    await repo.upsertHabit({ ...habit, reminder });
+    expect((await repo.getHabit('h1'))?.reminder).toEqual(reminder);
+
+    await repo.upsertHabit(habit);
+    expect(await repo.getHabit('h1')).toEqual(habit);
+  });
+
+  it('keeps one subscription per endpoint, with its latest keys', async () => {
+    const kv = new MemoryKV();
+    const repo = new LocalRepository(kv);
+    const phone = { endpoint: 'https://push.example/phone', p256dh: 'k1', auth: 'a1' };
+    const laptop = { endpoint: 'https://push.example/laptop', p256dh: 'k2', auth: 'a2' };
+    await repo.saveReminderSubscription(phone);
+    await repo.saveReminderSubscription(laptop);
+    await repo.saveReminderSubscription({ ...phone, auth: 'a3' });
+
+    expect(JSON.parse((await kv.get('habiquest:reminder-subscriptions'))!)).toEqual([
+      laptop,
+      { ...phone, auth: 'a3' },
+    ]);
+  });
+});
+
 describe('MemoryKV', () => {
   it('stores strings, overwrites, and removes', async () => {
     const kv = new MemoryKV();

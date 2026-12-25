@@ -41,6 +41,14 @@ export interface Reminder {
   timeZone: string;
 }
 
+/** ADR-0012 — one browser's web push subscription. Belongs to a device, not to a habit. */
+export interface ReminderSubscription {
+  /** The push service's URL for this browser. Unique. */
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+}
+
 /** SPEC §3.2. */
 export interface Habit {
   id: string;

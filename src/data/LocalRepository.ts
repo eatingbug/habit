@@ -1,4 +1,4 @@
-import type { FreeLog, Habit, HabitEntry, ReflectionSession } from '@/models';
+import type { FreeLog, Habit, HabitEntry, ReflectionSession, ReminderSubscription } from '@/models';
 
 import type { HabitRepository } from './HabitRepository';
 import type { KVStore } from './KVStore';
@@ -23,6 +23,7 @@ const PREFIX = 'habiquest';
 
 const HABITS_KEY = `${PREFIX}:habits`;
 const LOGS_KEY = `${PREFIX}:logs`;
+const REMINDER_SUBSCRIPTIONS_KEY = `${PREFIX}:reminder-subscriptions`;
 const entriesKey = (habitId: string) => `${PREFIX}:entries:${habitId}`;
 const reflectionsKey = (habitId: string) => `${PREFIX}:reflections:${habitId}`;
 
@@ -188,5 +189,15 @@ export class LocalRepository implements HabitRepository {
   async upsertReflectionSession(session: ReflectionSession): Promise<void> {
     const key = reflectionsKey(session.habitId);
     await this.writeAll(key, upsertById(await this.readAll<ReflectionSession>(key), session));
+  }
+
+  // --- Reminders ------------------------------------------------------------
+
+  async saveReminderSubscription(subscription: ReminderSubscription): Promise<void> {
+    const rows = await this.readAll<ReminderSubscription>(REMINDER_SUBSCRIPTIONS_KEY);
+    await this.writeAll(REMINDER_SUBSCRIPTIONS_KEY, [
+      ...rows.filter((s) => s.endpoint !== subscription.endpoint),
+      subscription,
+    ]);
   }
 }

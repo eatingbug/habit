@@ -8,7 +8,7 @@ import {
 } from '@/config/copy';
 import { RepositoryProvider } from '@/context/RepositoryContext';
 import { LocalRepository, MemoryKV, type HabitRepository } from '@/data';
-import type { FreeLog, Habit, HabitEntry, ReflectionSession } from '@/models';
+import type { FreeLog, Habit, HabitEntry, ReflectionSession, ReminderSubscription } from '@/models';
 
 import { useDashboard } from './useDashboard';
 import { useHabitDetail } from './useHabitDetail';
@@ -88,6 +88,9 @@ class Flaky implements HabitRepository {
   }
   upsertReflectionSession(session: ReflectionSession): Promise<void> {
     return this.guard(() => this.inner.upsertReflectionSession(session));
+  }
+  saveReminderSubscription(subscription: ReminderSubscription): Promise<void> {
+    return this.guard(() => this.inner.saveReminderSubscription(subscription));
   }
 }
 
