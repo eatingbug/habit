@@ -193,6 +193,7 @@ interface Habit {
   statId:     string;            // FK → Stat.id
   kind:       'count' | 'binary'; // 'count' = numeric amount; 'binary' = yes/no
   floor:      number;            // 1 for binary habits
+  pastFloors?: PastFloor[];      // ADR-0014 — `until` ASC, append-only
   floorUnit:  string;            // e.g. 'reps', 'pages', 'min'; 'time' for binary
   target?:    number;            // optional stretch goal (count only; undefined for binary)
   cue?:       string;            // optional at creation (§5)
@@ -200,6 +201,11 @@ interface Habit {
   lifecycle:  'forming' | 'established' | 'paused' | 'archived';
   createdAt:  string;            // ISO-8601 UTC
   pauses?:    PauseInterval[];   // ADR-0003 — non-overlapping, `from` ASC, append-only
+}
+
+interface PastFloor {
+  until: string;   // 'YYYY-MM-DD' — first day of the raised floor
+  floor: number;   // the floor the raise replaced
 }
 
 interface PauseInterval {
@@ -385,7 +391,12 @@ function classifyDay(
    at all. Out of scope = before `habit.createdAt`, or inside a `PauseInterval`
    (ADR-0003). Note the asymmetry: an out-of-scope date with rows still classifies
    normally — the scope check only suppresses the empty-day `missed` default.
-3. If there is **≥1 activity row**, compute `sum = Σ actual` (the aggregation
+3. `floor` is the day's floor, `floorOn(habit, date)` (ADR-0014): the lowest of the
+   current floor and every `pastFloors` entry with `date < until`. Raising the floor
+   (`withFloor`) appends an entry, so past days keep their state, streak and XP. Lowering
+   it appends nothing and reclassifies past days by the lower floor. §4.2's above-floor
+   intensity and §4.4's rule 3 read the same floor.
+4. If there is **≥1 activity row**, compute `sum = Σ actual` (the aggregation
    function is always **SUM** in V1 — see note) and classify by the sum; skip rows
    are ignored ("positive activity overrides skip"). Classify `done` first, then
    *upgrade* to `over` — so **`over` always implies `done`** (never the reverse):
@@ -394,7 +405,7 @@ function classifyDay(
    - …and additionally `'over'` when the habit has an **effective target**
      (`kind === 'count'` **and** `target !== undefined` **and** `target > floor`)
      and `sum >= target`.
-4. If there are **only skip rows** → `'skip'`.
+5. If there are **only skip rows** → `'skip'`.
 
 > **Defensive target read (fixes an ordering hazard).** `done` is tested *before*
 > `over`, and `over` is only ever reached as an upgrade of a floor-met day. A corrupt

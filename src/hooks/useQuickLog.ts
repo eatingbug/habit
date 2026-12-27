@@ -21,7 +21,7 @@ import {
 import { TUNING } from '@/config/tuning';
 import { useRepository } from '@/context/RepositoryContext';
 import { buildBackfillActivity, buildBackfillSkip } from '@/domain/backfill';
-import { type ClassifiedDay, dayStates, isFloorMet } from '@/domain/classify';
+import { type ClassifiedDay, dayStates, floorOn, isFloorMet } from '@/domain/classify';
 import { addDays, weekdayOf } from '@/domain/dates';
 import {
   computeStatLevel,
@@ -345,13 +345,14 @@ export function logAffordances(habit: Habit, day: ClassifiedDay | undefined): Lo
   // already in the domain total order (`dayStates` sorts it), never the repository's.
   const activity = (day?.entries ?? []).filter((row) => row.actual > 0 && row.skipReason == null);
   const sum = day?.sum ?? 0;
+  const floor = day == null ? habit.floor : floorOn(habit, day.date);
 
   return {
     hasActivityToday,
     skipReasonToday: day?.skipReason,
     skippable: !hasActivityToday,
-    defaultAmount: habit.kind === 'count' ? (activity[activity.length - 1]?.actual ?? habit.floor) : 1,
-    progress: { sum, floor: habit.floor, remaining: Math.max(0, habit.floor - sum) },
+    defaultAmount: habit.kind === 'count' ? (activity[activity.length - 1]?.actual ?? floor) : 1,
+    progress: { sum, floor, remaining: Math.max(0, floor - sum) },
   };
 }
 
@@ -645,7 +646,7 @@ export function useQuickLog({
         // `src/config` is below `src/domain` (§2.2), and this hook is UI, so it is the
         // one layer allowed to read both.
         xpGained: effect.xpGained,
-        remainingToFloor: effect.showedUp ? Math.max(0, habit.floor - sumOnDay) : 0,
+        remainingToFloor: effect.showedUp ? Math.max(0, floorOn(habit, day) - sumOnDay) : 0,
         statLevelUp: effect.statLevelUp,
         statName: TUNING.stats.find((stat) => stat.id === habit.statId)?.name,
         // The **number** behind `effect.statLevelUp`, which is only a boolean. Over

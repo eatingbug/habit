@@ -49,6 +49,13 @@ export interface ReminderSubscription {
   auth: string;
 }
 
+/** ADR-0014 — a floor that a raise replaced. It holds for the days before `until`. */
+export interface PastFloor {
+  /** 'YYYY-MM-DD' — the first day of the raised floor. */
+  until: string;
+  floor: number;
+}
+
 /** SPEC §3.2. */
 export interface Habit {
   id: string;
@@ -58,6 +65,8 @@ export interface Habit {
   kind: HabitKind;
   /** Always 1 for binary habits. */
   floor: number;
+  /** `until` ASC, append-only. Absent ⇒ the floor was never raised. */
+  pastFloors?: PastFloor[];
   /** e.g. 'reps', 'pages', 'min'; 'time' for binary. */
   floorUnit: string;
   /** Optional stretch goal, count only. Must satisfy `target > floor` (strict). */

@@ -109,6 +109,7 @@ function fullHabit(id) {
     icon: '🏃',
     lifecycle: 'established',
     createdAt: '1970-02-01T12:00:00.000Z',
+    pastFloors: [{ until: '1970-02-03', floor: 1 }],
     pauses: [{ from: '1970-02-05', to: '1970-02-07', resumeTo: 'established' }],
     reminder: { time: '21:30', timeZone: 'Asia/Seoul' },
   };
@@ -141,7 +142,7 @@ describe('habits — upsertHabit · getHabits · getHabit · deleteHabit', () =>
     const loaded = await repo.getHabit(habit.id);
     // 통째 비교가 요점이다: 키가 하나라도 더 생기면 여기서 깨진다.
     assert.deepStrictEqual(loaded, habit);
-    for (const key of ['target', 'cue', 'method', 'identity', 'icon', 'pauses', 'reminder']) {
+    for (const key of ['target', 'cue', 'method', 'identity', 'icon', 'pastFloors', 'pauses', 'reminder']) {
       assert.ok(!(key in loaded), `${key} 키가 생겼다 — LocalRepository 는 만들지 않는다`);
     }
   });
