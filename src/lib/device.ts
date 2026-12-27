@@ -10,10 +10,9 @@
 /**
  * 'YYYY-MM-DD' for the device's *local* day. A date string is the user's declared
  * local day (§3.3), so `toISOString()` is wrong here: east or west of UTC it would
- * label the wrong day `pending`.
+ * label the wrong day `pending`. Pass an instant to read the local day it fell on.
  */
-export function localToday(): string {
-  const now = new Date();
+export function localToday(now: Date = new Date()): string {
   const month = `${now.getMonth() + 1}`.padStart(2, '0');
   const day = `${now.getDate()}`.padStart(2, '0');
   return `${now.getFullYear()}-${month}-${day}`;

@@ -58,11 +58,12 @@ import { useTheme } from '@/theme/ThemeProvider';
 
 export default function HabitDetail() {
   // `date`: opened from 글 모음 (§6.4), the date a note was written on.
-  const { id, date } = useLocalSearchParams<{ id: string; date?: string }>();
+  // `edit`: opened from the adjustment card (§6.2), straight on the design edit sheet.
+  const { id, date, edit } = useLocalSearchParams<{ id: string; date?: string; edit?: string }>();
   const { redesign } = useTheme();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const view = useHabitDetail(id, { date });
+  const view = useHabitDetail(id, { date, edit: edit != null });
   const { reload } = view;
   const [menuOpen, setMenuOpen] = useState(false);
   /**

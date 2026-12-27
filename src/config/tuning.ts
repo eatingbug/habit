@@ -50,6 +50,14 @@ export const TUNING = {
     earlyPercents: [30, 50],
   },
 
+  // §4.9 — The adjustment offered on Today (#198).
+  adjustment: {
+    /** The offered floor is the current floor divided by this, rounded, at least 1. */
+    floorDivisor: 3,
+    /** An answered habit is left alone for this many days. */
+    quietDays: 7,
+  },
+
   // §12.4 — Status-light thresholds.
   statusLight: {
     /** 🟡 at this many diagnosis flags or more. */

@@ -274,7 +274,7 @@ const FIELDS: Partial<Record<ReflectionAction, ActionField>> = {
   raise_target: 'target',
 };
 
-function snapshot(habit: Habit): HabitDesignSnapshot {
+export function snapshot(habit: Habit): HabitDesignSnapshot {
   return {
     floor: habit.floor,
     floorUnit: habit.floorUnit,

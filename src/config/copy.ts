@@ -878,6 +878,28 @@ export function yesterdayBannerTitle(names: string[]): string {
     : `🌙 어제 기록이 빈 습관 ${names.length}개`;
 }
 
+/** The adjustment card's fixed words (§6.2, #198). */
+export const ADJUSTMENT_COPY = {
+  forgot: '요즘 깜빡한 날이 많았어요. 정한 시각에 알려 드릴까요?',
+  remind: '정한 시각에 알려 드릴까요?',
+  pickTime: '시각 고르기',
+  keep: '그대로 하기',
+  didYesterday: '어제는 했어요',
+} as const;
+
+/** "📖 독서 · 이틀 비었어요". No particle on the name, which may end in any script. */
+export function adjustmentTitle(icon: string, name: string, misses: number): string {
+  return `${icon} ${name} · ${misses === 2 ? '이틀' : `${misses}일`} 비었어요`;
+}
+
+export function shrinkBody(from: number, to: number, unit: string): string {
+  return `당분간 ${from}${unit} 대신 ${to}${unit}만 할까요? 작게라도 이어 가면 다시 붙기 쉬워요.`;
+}
+
+export function shrinkLabel(to: number, unit: string): string {
+  return `${to}${unit}만 하기`;
+}
+
 /** "오늘 기록 2개" — the fold over the day's records. */
 export function foldLabel(count: number): string {
   return `${DAY_WORDS.today} 기록 ${count}개`;

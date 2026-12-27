@@ -1205,6 +1205,17 @@ describe('useHabitDetail — the design card (§6.5 Design card)', () => {
     expect(result.current.designCard).toMatchObject({ floor: null, target: null });
   });
 
+  it('opens on the edit sheet when the adjustment card sent the user here (#198)', async () => {
+    const repository = await seed(habit());
+    const { result } = renderHook(() => useHabitDetail('h1', { today: TODAY, edit: true }), {
+      wrapper: wrapperFor(repository),
+    });
+    await waitFor(() => expect(result.current.sheet?.kind).toBe('design'));
+
+    act(() => result.current.closeSheet());
+    expect(result.current.sheet).toBeNull();
+  });
+
   it('opens the edit sheet on 수정, and a stored edit closes it', async () => {
     const result = await detail(await seed(habit()));
 

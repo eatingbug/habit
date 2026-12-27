@@ -349,6 +349,24 @@
       "title": "오늘 · 마일스톤 팝업 · 다크"
     },
     {
+      "file": "ReTodayAdjust.dc.html",
+      "page": "page-3",
+      "x": 4500,
+      "y": 5920,
+      "w": 390,
+      "h": 970,
+      "title": "오늘 · 조정 제안 · 라이트"
+    },
+    {
+      "file": "ReTodayAdjust.dark.dc.html",
+      "page": "page-3",
+      "x": 4920,
+      "y": 5920,
+      "w": 390,
+      "h": 970,
+      "title": "오늘 · 조정 제안 · 다크"
+    },
+    {
       "file": "ReSettings.dc.html",
       "page": "page-3",
       "x": 1800,

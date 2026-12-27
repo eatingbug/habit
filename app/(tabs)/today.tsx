@@ -4,6 +4,7 @@ import { useCallback, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Banner, Button, Chip, RecordSheet, Sheet, SkipSheet } from '@/components/re';
+import { AdjustmentCard } from '@/components/today/AdjustmentCard';
 import { EditEntrySheet } from '@/components/today/EditEntrySheet';
 import { FreeLogSheet } from '@/components/today/FreeLogSheet';
 import { HabitCard } from '@/components/today/HabitCard';
@@ -90,6 +91,19 @@ export default function Today() {
           <Text style={[TYPE.body, { color: redesign.muted }]}>{LOADING_NOTE}</Text>
         ) : (
           <>
+            {view.adjustment != null && (
+              <AdjustmentCard
+                card={view.adjustment}
+                onAccept={() =>
+                  void view.acceptAdjustment().then((next) => {
+                    if (next != null) router.push(next);
+                  })
+                }
+                onKeep={() => void view.keepDesign()}
+                onFillYesterday={view.fillAdjustedYesterday}
+              />
+            )}
+
             {yesterdayBanner != null && (
               <Banner title={yesterdayBanner.title} help={TOOLTIPS.yesterdayBanner}>
                 {yesterdayBanner.single != null ? (

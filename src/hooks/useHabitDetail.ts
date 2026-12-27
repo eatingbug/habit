@@ -692,7 +692,8 @@ export function useHabitDetail(
     today = localToday(),
     now = () => new Date(),
     date,
-  }: { today?: string; now?: () => Date; date?: string } = {},
+    edit = false,
+  }: { today?: string; now?: () => Date; date?: string; edit?: boolean } = {},
 ): HabitDetailView {
   const repository = useRepository();
   const { failure, attempt } = useFailure();
@@ -701,7 +702,7 @@ export function useHabitDetail(
    * clipped range would report a run the user never had (`readHistory`).
    */
   const { habit, entries, loading, failure: loadFailure, reload } = useHistory(habitId, today);
-  const [intent, setIntent] = useState<SheetIntent | null>(null);
+  const [intent, setIntent] = useState<SheetIntent | null>(edit ? { kind: 'design' } : null);
   const [journalOpen, setJournalOpen] = useState(false);
 
   const quick = useQuickLog({ date: today, today, now, onChange: reload });

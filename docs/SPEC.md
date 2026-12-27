@@ -797,6 +797,25 @@ function reachedTotalMilestone(before: number, after: number, floor: number): nu
 - Derived from the rows, never stored, and worth no XP. Changing the floor changes the
   milestones ahead.
 
+### 4.9 Adjustment offer — `domain/adjustment.ts` (#198, ADR-0013)
+
+```typescript
+function adjustmentFor(habit: Habit, entries: HabitEntry[], today: string, canRemind: boolean): Adjustment | null
+function nextAdjustment(habits: HabitWithEntries[], answered: Answered[], today: string, canRemind: boolean): Adjustment | null
+```
+
+- Condition: a `forming` habit, `consecutiveMissCount` at `interventionConsecMiss` or more,
+  yesterday a miss, today in scope and without any row.
+- `shrink`: a count habit with a floor above 1. The offered floor is the floor divided by
+  `TUNING.adjustment.floorDivisor`, rounded, at least 1. It stays until the user raises it.
+- `reminder`: the habit has no reminder and this browser can turn one on, and either
+  깜빡함 is the most frequent reason in `windows.skipReason` days with `cueSkipThreshold`
+  or more, or the habit has no amount to shrink.
+- One habit at a time, first in card order, and one answer a day. An answered habit is
+  left alone for `TUNING.adjustment.quietDays`. Any committed `ReflectionSession` counts
+  as an answer.
+- An offer is not a diagnosis. The session it writes carries no flags.
+
 ---
 
 ## 5. Repository Interface
@@ -996,13 +1015,21 @@ Artboards: the tab bar at the bottom of `ReToday`, `ReDashboard` and `ReJournal`
 
 ### 6.2 Today (`app/(tabs)/today.tsx`)
 
-Artboards: `ReToday` (one habit blank yesterday), `ReTodayYesterday` (three habits blank yesterday, list sheet open), `ReTodaySheet` (record sheet), `ReTodaySkip` (skip reason sheet), `ReTodayFreeLog` (끄적이기 sheet), `ReTodayStreak` (streak banner and toast), `ReTodayMilestone` (milestone popup), `ReTodayTotal` (total milestone popup).
+Artboards: `ReToday` (one habit blank yesterday), `ReTodayYesterday` (three habits blank yesterday, list sheet open), `ReTodaySheet` (record sheet), `ReTodaySkip` (skip reason sheet), `ReTodayFreeLog` (끄적이기 sheet), `ReTodayStreak` (streak banner and toast), `ReTodayMilestone` (milestone popup), `ReTodayTotal` (total milestone popup), `ReTodayAdjust` (adjustment card).
 
 On screen (#90, #91):
 
 - The question: 지금 무엇을 하면 되나.
 - Top: the date, the title "오늘 할 일" and a count chip ("✅ 3개 중 1개 했어요").
 - A paused habit (잠깐 쉬기) is not shown on Today and is not counted in the count chip. It stays on Dashboard and Habit Detail.
+- Adjustment card (`ReTodayAdjust`, #198): one card above the yesterday banner, under the condition of §4.9. Today's date only, and not while the order is edited.
+  - The title "📖 독서 · 이틀 비었어요". From the third miss it counts: "3일 비었어요".
+  - Shrink: "당분간 10쪽 대신 3쪽만 할까요? 작게라도 이어 가면 다시 붙기 쉬워요." with "3쪽만 하기". One tap changes the floor.
+  - Reminder: "요즘 깜빡한 날이 많았어요. 정한 시각에 알려 드릴까요?" with "시각 고르기". Without 깜빡함 the first sentence is gone. The button opens Habit Detail on the design edit sheet.
+  - "그대로 하기" leaves the design as it is.
+  - "어제는 했어요" opens the record sheet for yesterday. It shows only while yesterday is `missed`.
+  - Either answer writes a `ReflectionSession` and closes the card.
+  - The habit on the card is not in the yesterday banner. It returns there once answered, if yesterday is still blank.
 - Yesterday banner (#135): one banner groups every habit whose yesterday is `missed`. It has a `?`.
   - One blank habit: the title "🌙 어제 {습관} 기록이 비어 있어요." with "했어요" and "못 했어요" in the banner.
   - Two or more: the title "🌙 어제 기록이 빈 습관 N개" with one "채우기" button. It opens the list sheet.
