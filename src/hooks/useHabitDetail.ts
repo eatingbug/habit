@@ -1,6 +1,7 @@
 import { useState } from 'react';
 
 import {
+  cardTotalLine,
   dailyAmountLabel,
   DASHBOARD_COPY,
   DAY_WORDS,
@@ -42,6 +43,7 @@ import { successRate } from '@/domain/rates';
 import { deriveStatusLight, type StatusLight } from '@/domain/statusLight';
 import { computeStreak, engagementStreak, longestStreak, showedUpDays } from '@/domain/streak';
 import { weeklyActualTotals } from '@/domain/weekly';
+import { habitTotal, nextTotalMilestone } from '@/domain/totalMilestone';
 import { localClock, localNoonOn, localToday, newId } from '@/lib/device';
 import type { DayState, Habit, HabitEntry, Reminder, SkipReason, Stat } from '@/models';
 import type { Palette } from '@/theme/redesignTokens';
@@ -398,6 +400,8 @@ export interface HabitDetailView {
   stat?: Stat;
   head: DetailHead | null;
   hero: DetailHero | null;
+  /** "🏁 지금까지 780쪽 · 800쪽까지 20쪽" (§4.8), or `null` before the first load. */
+  totalLine: string | null;
   /** 연속, 최고 연속, 성공률, and 조금이라도 한 날 only when it is larger than 연속. */
   pills: DetailPill[];
   /** Pills per row: 2 when the fourth pill shows (`ReDetailForming`), else 3. */
@@ -601,6 +605,11 @@ function heroOf(habit: Habit, entries: HabitEntry[], today: string, streak: numb
   };
 }
 
+function totalLineOf(habit: Habit, entries: HabitEntry[]): string {
+  const { total } = habitTotal(habit, entries);
+  return cardTotalLine(habit, total, nextTotalMilestone(total, habit.floor));
+}
+
 function pillsOf(streak: number, longest: number, rate: number | null, engagement: number): DetailPill[] {
   const pills: DetailPill[] = [
     { key: 'streak', label: SCREEN_WORDS.streak, value: `${streak}`, unit: DETAIL_COPY.days, help: TOOLTIPS.streak },
@@ -692,7 +701,8 @@ export function useHabitDetail(
     today = localToday(),
     now = () => new Date(),
     date,
-  }: { today?: string; now?: () => Date; date?: string } = {},
+    edit = false,
+  }: { today?: string; now?: () => Date; date?: string; edit?: boolean } = {},
 ): HabitDetailView {
   const repository = useRepository();
   const { failure, attempt } = useFailure();
@@ -701,7 +711,7 @@ export function useHabitDetail(
    * clipped range would report a run the user never had (`readHistory`).
    */
   const { habit, entries, loading, failure: loadFailure, reload } = useHistory(habitId, today);
-  const [intent, setIntent] = useState<SheetIntent | null>(null);
+  const [intent, setIntent] = useState<SheetIntent | null>(edit ? { kind: 'design' } : null);
   const [journalOpen, setJournalOpen] = useState(false);
 
   const quick = useQuickLog({ date: today, today, now, onChange: reload });
@@ -984,6 +994,7 @@ export function useHabitDetail(
                   ? DETAIL_COPY.archived
                   : null,
           },
+    totalLine: habit == null ? null : totalLineOf(habit, entries),
     hero: habit == null ? null : heroOf(habit, entries, today, streak, longest),
     pills,
     pillColumns: pills.length > 3 ? 2 : 3,

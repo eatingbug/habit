@@ -1,9 +1,10 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { ChevronDown, ChevronUp, Pencil } from 'lucide-react-native';
+import { ChevronDown, ChevronRight, ChevronUp, Pencil } from 'lucide-react-native';
 import { useCallback, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { Banner, Button, Chip, RecordSheet, Sheet, SkipSheet } from '@/components/re';
+import { Banner, Button, Card, Chip, HelpTip, RecordSheet, Sheet, SkipSheet } from '@/components/re';
+import { AdjustmentCard } from '@/components/today/AdjustmentCard';
 import { EditEntrySheet } from '@/components/today/EditEntrySheet';
 import { FreeLogSheet } from '@/components/today/FreeLogSheet';
 import { HabitCard } from '@/components/today/HabitCard';
@@ -60,22 +61,17 @@ export default function Today() {
   return (
     <View style={[styles.fill, { backgroundColor: redesign.bg }]}>
       <ScrollView style={styles.fill} contentContainerStyle={[styles.page, view.orderEditor != null && styles.editingPage]}>
-        <View>
-          <Text style={[TYPE.label, { color: redesign.muted }]}>{view.dateLabel}</Text>
-          <Text style={[TYPE.display, { color: redesign.text }]} accessibilityRole="header">
-            {TODAY_COPY.title}
-          </Text>
+        <View style={styles.heading}>
+          <View>
+            <Text style={[TYPE.label, { color: redesign.muted }]}>{view.dateLabel}</Text>
+            <Text style={[TYPE.display, { color: redesign.text }]} accessibilityRole="header">
+              {TODAY_COPY.title}
+            </Text>
+          </View>
+          {view.countChip != null && <Chip label={view.countChip} tone="count" style={styles.count} />}
         </View>
         {backToToday != null && (
           <Button label={backToToday.label} variant="soft" onPress={() => router.navigate(backToToday.href)} />
-        )}
-        {view.countChip != null && (
-          <View style={styles.editHeading}>
-            <Chip label={view.countChip} tone="count" />
-            {view.orderEditor == null && !view.loading && view.failure == null && view.rows.length > 1 && (
-              <Button label={ORDER_COPY.edit} variant="text" onPress={view.startOrderEdit} />
-            )}
-          </View>
         )}
         {view.orderEditor != null && <Text style={[TYPE.body, { color: redesign.muted }]}>{ORDER_COPY.hint}</Text>}
 
@@ -90,27 +86,33 @@ export default function Today() {
           <Text style={[TYPE.body, { color: redesign.muted }]}>{LOADING_NOTE}</Text>
         ) : (
           <>
+            {view.adjustment != null && (
+              <AdjustmentCard
+                card={view.adjustment}
+                onAccept={() =>
+                  void view.acceptAdjustment().then((next) => {
+                    if (next != null) router.push(next);
+                  })
+                }
+                onKeep={() => void view.keepDesign()}
+                onFillYesterday={view.fillAdjustedYesterday}
+              />
+            )}
+
             {yesterdayBanner != null && (
-              <Banner title={yesterdayBanner.title} help={TOOLTIPS.yesterdayBanner}>
-                {yesterdayBanner.single != null ? (
-                  <View style={styles.pair}>
-                    <Button
-                      label={TODAY_COPY.did}
-                      variant="warn"
-                      onPress={() => view.openRecord(yesterdayBanner.single!.id, 'yesterday')}
-                      style={styles.cell}
-                    />
-                    <Button
-                      label={TODAY_COPY.didNot}
-                      variant="warn"
-                      onPress={() => view.openSkip(yesterdayBanner.single!.id, 'yesterday')}
-                      style={styles.cell}
-                    />
-                  </View>
-                ) : (
-                  <Button label={TODAY_COPY.fill} variant="warn" block onPress={view.openYesterdayList} />
-                )}
-              </Banner>
+              <Pressable
+                onPress={view.openYesterdayList}
+                accessibilityRole="button"
+                style={({ pressed }) => [
+                  styles.yesterday,
+                  { backgroundColor: redesign.warnTint },
+                  pressed && { opacity: 0.8 },
+                ]}
+              >
+                <Text style={[TYPE.bodyStrong, styles.grow, { color: redesign.warnInk }]}>{yesterdayBanner.title}</Text>
+                <Text style={[TYPE.body, styles.bold, { color: redesign.warnInk }]}>{TODAY_COPY.fill}</Text>
+                <ChevronRight size={20} strokeWidth={2.5} color={redesign.warnInk} />
+              </Pressable>
             )}
 
             {/* Not when the read failed: that would claim there are no habits (#51). */}
@@ -122,20 +124,25 @@ export default function Today() {
               </View>
             )}
 
-            {view.rows.map((row) => (
-              <HabitCard
-                key={row.habit.id}
-                row={row}
-                accessibilityLabel={`${row.habit.name} ${SHEET_COPY.record}`}
-                onOpen={() => router.push(`/habit/${row.habit.id}`)}
-                onPress={() => view.openRecord(row.habit.id)}
-                order={view.orderEditor == null ? undefined : {
-                  canMoveUp: view.orderEditor.canMoveUp(row.habit.id),
-                  canMoveDown: view.orderEditor.canMoveDown(row.habit.id),
-                  onMove: (direction) => view.moveHabit(row.habit.id, direction),
-                }}
-              />
-            ))}
+            {view.rows.length > 0 && (
+              <Card style={styles.list}>
+                {view.rows.map((row, index) => (
+                  <HabitCard
+                    key={row.habit.id}
+                    row={row}
+                    first={index === 0}
+                    accessibilityLabel={`${row.habit.name} ${SHEET_COPY.record}`}
+                    onOpen={() => router.push(`/habit/${row.habit.id}`)}
+                    onPress={() => view.openRecord(row.habit.id)}
+                    order={view.orderEditor == null ? undefined : {
+                      canMoveUp: view.orderEditor.canMoveUp(row.habit.id),
+                      canMoveDown: view.orderEditor.canMoveDown(row.habit.id),
+                      onMove: (direction) => view.moveHabit(row.habit.id, direction),
+                    }}
+                  />
+                ))}
+              </Card>
+            )}
 
             {view.feed.length > 0 && (
               <View>
@@ -172,6 +179,9 @@ export default function Today() {
                 block
                 onPress={view.openFreeLog}
               />
+            )}
+            {view.orderEditor == null && view.failure == null && view.rows.length > 1 && (
+              <Button label={ORDER_COPY.edit} variant="text" onPress={view.startOrderEdit} style={styles.order} />
             )}
           </>
         )}
@@ -230,7 +240,7 @@ export default function Today() {
         />
       )}
       {sheet?.kind === 'yesterdayList' && (
-        <Sheet visible onClose={view.closeSheet} eyebrow={sheet.eyebrow} title={sheet.title}>
+        <Sheet visible onClose={view.closeSheet} eyebrow={sheet.eyebrow} title={sheet.title} titleAside={<HelpTip text={TOOLTIPS.yesterdayBanner} />}>
           {sheet.blanks.map((blank) => (
             <View key={blank.habit.id} style={styles.listRow}>
               <Text style={[TYPE.title, { color: redesign.text }]}>{blank.label}</Text>
@@ -304,7 +314,21 @@ function FeedRow({ item, onPress }: { item: TodayFeedItem; onPress: () => void }
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  editHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SPACE.sm, flexWrap: 'wrap' },
+  heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: SPACE.sm },
+  count: { alignSelf: 'center' },
+  // `.nudge` — `min-height:44px; padding:8px 14px`, a `warn` tint row that is one button.
+  yesterday: {
+    minHeight: TAP_TARGET,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACE.xs,
+    paddingVertical: 8,
+    paddingHorizontal: 14,
+    borderRadius: RADIUS.md,
+  },
+  // `.hlist` — the habit lines in one card, `padding:0 12px`.
+  list: { paddingVertical: 0, paddingHorizontal: SPACE.md },
+  order: { alignSelf: 'center' },
   editingPage: { paddingBottom: TOAST_CLEARANCE + 180 },
   orderBar: { position: 'absolute', bottom: 0, left: 0, right: 0, padding: SPACE.md, gap: SPACE.sm, borderTopWidth: 1 },
   // `.page` — `padding:24px var(--space-xl) 28px; gap:var(--space-md)`.

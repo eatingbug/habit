@@ -797,6 +797,25 @@ function reachedTotalMilestone(before: number, after: number, floor: number): nu
 - Derived from the rows, never stored, and worth no XP. Changing the floor changes the
   milestones ahead.
 
+### 4.9 Adjustment offer — `domain/adjustment.ts` (#198, ADR-0013)
+
+```typescript
+function adjustmentFor(habit: Habit, entries: HabitEntry[], today: string, canRemind: boolean): Adjustment | null
+function nextAdjustment(habits: HabitWithEntries[], answered: Answered[], today: string, canRemind: boolean): Adjustment | null
+```
+
+- Condition: a `forming` habit, `consecutiveMissCount` at `interventionConsecMiss` or more,
+  yesterday a miss, today in scope and without any row.
+- `shrink`: a count habit with a floor above 1. The offered floor is the floor divided by
+  `TUNING.adjustment.floorDivisor`, rounded, at least 1. It stays until the user raises it.
+- `reminder`: the habit has no reminder and this browser can turn one on, and either
+  깜빡함 is the most frequent reason in `windows.skipReason` days with `cueSkipThreshold`
+  or more, or the habit has no amount to shrink.
+- One habit at a time, first in card order, and one answer a day. An answered habit is
+  left alone for `TUNING.adjustment.quietDays`. Any committed `ReflectionSession` counts
+  as an answer.
+- An offer is not a diagnosis. The session it writes carries no flags.
+
 ---
 
 ## 5. Repository Interface
@@ -947,7 +966,7 @@ Visual rules (#112):
 - Tooltips and toasts use a `text` background with `surface` text. The pair inverts with the theme.
 - Status lights: 괜찮아요 ●, 살펴보세요 ◆, 손봐야 해요 ▲. A best record adds ★.
 - Every habit icon sits on the `accent` `tint`. There is no per-habit color.
-- A progress bar is `accent` before the floor is met and `done` after.
+- A progress bar or ring is `accent` before the floor is met and `done` after.
 - In dark, floating elements have no shadow. They carry a `border` color outline.
 - A `scrim` lies behind sheets, menus and popups.
 
@@ -974,7 +993,7 @@ Screen words (#93, #102, #111):
 - XP is called 별: "이번 주 별", "+60 ⭐", "다음 레벨까지 별 120개".
 - The engagement streak is called "조금이라도 한 날".
 - 연속, 최소량 and 오늘 몫 keep their names.
-- `cue` is called 언제·어디서 on every screen, diagnosis included. The Today card shows its value with no label: "🕐 자기 전, 침대 옆에서".
+- `cue` is called 언제·어디서 on every screen, diagnosis included. The Today card shows its value beside the name with no label: "자기 전, 침대 옆에서".
 - `identity` is called 이유.
 - "스탯" becomes "능력치".
 - The skip reason chip "깜빡함" keeps its name.
@@ -996,28 +1015,36 @@ Artboards: the tab bar at the bottom of `ReToday`, `ReDashboard` and `ReJournal`
 
 ### 6.2 Today (`app/(tabs)/today.tsx`)
 
-Artboards: `ReToday` (one habit blank yesterday), `ReTodayYesterday` (three habits blank yesterday, list sheet open), `ReTodaySheet` (record sheet), `ReTodaySkip` (skip reason sheet), `ReTodayFreeLog` (끄적이기 sheet), `ReTodayStreak` (streak banner and toast), `ReTodayMilestone` (milestone popup), `ReTodayTotal` (total milestone popup).
+Artboards: `ReToday` (one habit blank yesterday), `ReTodayYesterday` (three habits blank yesterday, list sheet open), `ReTodaySheet` (record sheet), `ReTodaySkip` (skip reason sheet), `ReTodayFreeLog` (끄적이기 sheet), `ReTodayStreak` (streak banner and toast), `ReTodayMilestone` (milestone popup), `ReTodayTotal` (total milestone popup), `ReTodayAdjust` (adjustment card).
 
 On screen (#90, #91):
 
 - The question: 지금 무엇을 하면 되나.
-- Top: the date, the title "오늘 할 일" and a count chip ("✅ 3개 중 1개 했어요").
+- Top: the date, the title "오늘 할 일" and a count chip on the right ("✅ 1 / 3", done of all).
 - A paused habit (잠깐 쉬기) is not shown on Today and is not counted in the count chip. It stays on Dashboard and Habit Detail.
-- Yesterday banner (#135): one banner groups every habit whose yesterday is `missed`. It has a `?`.
-  - One blank habit: the title "🌙 어제 {습관} 기록이 비어 있어요." with "했어요" and "못 했어요" in the banner.
-  - Two or more: the title "🌙 어제 기록이 빈 습관 N개" with one "채우기" button. It opens the list sheet.
+- Adjustment card (`ReTodayAdjust`, #198): one card above the yesterday banner, under the condition of §4.9. Today's date only, and not while the order is edited.
+  - The title "📖 독서 · 이틀 비었어요". From the third miss it counts: "3일 비었어요".
+  - Shrink: "당분간 10쪽 대신 3쪽만 할까요?" with "3쪽만". One tap changes the floor.
+  - Reminder: "요즘 깜빡한 날이 많았어요. 정한 시각에 알려 드릴까요?" with "시각 고르기". Without 깜빡함 the first sentence is gone. The button opens Habit Detail on the design edit sheet.
+  - "그대로" leaves the design as it is.
+  - "어제 했어요" opens the record sheet for yesterday. It shows only while yesterday is `missed`.
+  - Either answer writes a `ReflectionSession` and closes the card.
+  - The habit on the card is not in the yesterday banner. It returns there once answered, if yesterday is still blank.
+- Yesterday banner (#135, #200): one line groups every habit whose yesterday is `missed`. The whole line is one button. It opens the list sheet.
+  - One blank habit: "🌙 어제 {습관} 기록이 비어 있어요 · 채우기".
+  - Two or more: "🌙 어제 기록이 빈 습관 N개 · 채우기".
+  - The banner hides when no habit is blank yesterday.
+- Yesterday list sheet (`ReTodayYesterday`): a bottom sheet with one row per blank habit, and a `?` beside its title. Each row has "했어요" and "못 했어요".
   - "했어요" opens the record sheet for yesterday (B4).
   - "못 했어요" opens the skip reason sheet for yesterday. Its head follows Skip reason sheet below. A reason chip records a skip for yesterday.
-  - The banner hides when no habit is blank yesterday.
-- Yesterday list sheet (`ReTodayYesterday`): a bottom sheet with one row per blank habit. Each row has "했어요" and "못 했어요".
-- Habit card: icon, name, the 언제·어디서 value, today's progress ("6 / 10쪽") with a progress bar, and a large `+` button.
+- Habit card (#200): one line of a single list card, at least 64 tall, so seven habits fit on one 390×844 screen with both notices open. The icon sits in a progress ring. The name and the 언제·어디서 value share the first row, and a long value is cut. The second row has today's progress ("6 / 10쪽") and what the next total milestone needs ("🏁 20쪽 남음", §4.8). A large `+` button is on the right.
 - Tap a card: Habit Detail (#175). The round button still opens the record sheet. While the order is being edited, the card does not open.
-- A card whose floor is met shows "✓ 했어요" and a ✓ button. With a target, its progress line shows what is left ("15쪽 · 목표까지 15쪽") and the bar fills toward the target (#175). A card past its target shows "★ 목표까지 했어요" and the progress line "30쪽 · 목표 30쪽".
-- The card's last line is the total and the next total milestone (§4.8): "🏁 지금까지 780쪽 · 800쪽까지 20쪽". With no record yet it reads "🏁 첫 마일스톤 30쪽". The total runs through today on a past date too.
+- A card whose floor is met has a `done` ring and a ✓ button. With a target, its progress line shows what is left ("15쪽 · 목표까지 15쪽") and the ring fills toward the target (#175). Past the target it reads "★ 30쪽 · 목표 30쪽". A yes/no card reads "아직이에요", then "✓ 했어요". A card skipped today reads "− 못 했어요".
+- The milestone runs through today on a past date too. 어떻게 and the total itself are on Habit Detail (§6.5).
 - 별 appear only in the toast and the celebration right after a log.
 - No 7-day strip on Today.
 - Today's records fold under "오늘 기록 N개", closed by default.
-- The "✏️ 끄적이기" button sits at the bottom.
+- The "✏️ 끄적이기" button sits under the list. "순서 편집" is the last button.
 
 Record sheet (`ReTodaySheet`, #90, #91):
 
@@ -1087,7 +1114,7 @@ Undo toast copy (#99):
 Behaviour rules (from v3.1 §6.2):
 
 - **Logging entry points:**
-  - **Yesterday fast-path (B4).** The yesterday banner's "했어요" opens the record sheet
+  - **Yesterday fast-path (B4).** The yesterday list sheet's "했어요" opens the record sheet
     for yesterday, and its "못 했어요" opens the skip reason sheet for yesterday. A non-today entry is a **backfill** and follows the §6.5 rules
     (noon-based timestamp, append-only). This covers the dominant "did it last night,
     forgot to log" case on Today, so forgotten days are recovered where the thought
@@ -1236,10 +1263,11 @@ On screen, in order (#94, #110):
 3. One hero card.
    - Forming: the 자리 잡는 중 ring, counted in days done ("34일", "보통 66일"), with a `?`. Beside it, the 연속 number and the next step ("오늘 4쪽 더 하면 3일").
    - Established: the 주마다 한 양 bar chart with a `?` and "이번 주 N". The best week carries a ⭐ (C4).
-4. Pills: 연속, 최고 연속 and 성공률, each with a `?`.
-5. The heatmap "최근 3주" with a `?` and a legend of the six day-states.
-6. The design card.
-7. The journal.
+4. The total and the next total milestone (§4.8): "🏁 지금까지 780쪽 · 800쪽까지 20쪽". With no record yet it reads "🏁 첫 마일스톤 30쪽" (#200).
+5. Pills: 연속, 최고 연속 and 성공률, each with a `?`.
+6. The heatmap "최근 3주" with a `?` and a legend of the six day-states.
+7. The design card.
+8. The journal.
 
 Numbers (#94):
 
@@ -1431,7 +1459,7 @@ Copy:
 | 언제·어디서 (New habit) | 습관을 시작할 때와 곳이에요. 비워 둬도 되고, 잘 안 될 때 먼저 정해 보자고 물어볼게요. |
 | 능력치 (New habit) | 이 습관으로 받은 별이 쌓이는 갈래예요. 가장 높은 능력치 레벨이 캐릭터 레벨이 돼요. |
 | 이유 (New habit) | 어떤 사람이 되고 싶어서 하는지 적어요. 내키지 않는 날 다시 꺼내 보면 이어 가기 쉬워요. |
-| 어제 배너 (Today) | 기록 없이 지나간 날은 연속이 끊긴 것으로 세요. 했는지 못 했는지 채우면 그 기록으로 다시 계산해요. |
+| 어제 기록이 빈 습관 (Today list sheet) | 기록 없이 지나간 날은 연속이 끊긴 것으로 세요. 했는지 못 했는지 채우면 그 기록으로 다시 계산해요. |
 | 끄적이기 시트 (Today) | 떠오른 생각이나 방금 한 일을 적어요. 별이나 연속에는 영향이 없어요. |
 | 회고 백필 질문 | 기록 없이 지나간 날은 했는지 못 했는지 알 수 없어요. 그래서 원인을 짚기 전에 먼저 물어봐요. |
 | 회고 7일 칸 | ! 칸은 기록 없이 지나간 날이고, − 칸은 이유를 골라 못 했다고 찍은 날이에요. 둘 다 실패로 세지만 이유는 − 칸만 알 수 있어요. |
@@ -1525,7 +1553,7 @@ refreshes.
    Detail → the design card "지금 이렇게 하기로 했어요" → 언제·어디서 row shows the
    new cue).
 9. **Reload** the app/page. Verify the cue persists (repository round-trip).
-10. **Close the loop.** On Today, the 턱걸이 card now shows "🕐 아침 커피 마신 뒤".
+10. **Close the loop.** On Today, the 턱걸이 card now shows "아침 커피 마신 뒤".
     Log today's floor (tap `+`, record 1). On the Dashboard the light is no longer
     🔴 and "회고하기" is gone: today's `done` resets the consecutive-miss count. The
     light is 🟡 "◆ 살펴보세요", not ●: Rule 5 still counts the two "깜빡함" days

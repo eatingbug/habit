@@ -7,6 +7,7 @@ import { RepositoryProvider } from '@/context/RepositoryContext';
 import { LocalRepository, MemoryKV, type HabitRepository, type KVStore } from '@/data';
 import { addDays } from '@/domain/dates';
 import { localClock } from '@/lib/device';
+import type { ReminderPush } from '@/lib/reminderPush';
 import type { FreeLog, Habit, HabitEntry, SkipReason } from '@/models';
 
 import {
@@ -344,7 +345,7 @@ describe('useToday', () => {
     const result = await todayScreen(repository);
 
     expect(result.current.rows.map((row) => row.habit.id)).toEqual(['h1']);
-    expect(result.current.countChip).toBe('✅ 1개 중 0개 했어요');
+    expect(result.current.countChip).toBe('✅ 0 / 1');
 
     // A row made for the paused habit elsewhere (Habit Detail) is still a record of today.
     await repository.upsertEntry({
@@ -360,7 +361,7 @@ describe('useToday', () => {
 
     await waitFor(() => expect(result.current.feed).toHaveLength(1));
     expect(result.current.rows.map((row) => row.habit.id)).toEqual(['h1']);
-    expect(result.current.countChip).toBe('✅ 1개 중 0개 했어요');
+    expect(result.current.countChip).toBe('✅ 0 / 1');
   });
   describe('one-tap logging and undo (#11)', () => {
     it('undoes the row it just appended and reverts the day to pending', async () => {
@@ -1405,11 +1406,11 @@ describe('useToday', () => {
       const third = binary({ id: 'b2', name: '스트레칭' });
       const result = await todayScreen(new LocalRepository(await seed([habit(), binary(), third])));
 
-      expect(result.current.countChip).toBe('✅ 3개 중 0개 했어요');
+      expect(result.current.countChip).toBe('✅ 0 / 3');
 
       await log(result, 'h1', 5);
 
-      await settle(() => expect(result.current.countChip).toBe('✅ 3개 중 1개 했어요'));
+      await settle(() => expect(result.current.countChip).toBe('✅ 1 / 3'));
     });
   });
 
@@ -1422,14 +1423,14 @@ describe('useToday', () => {
 
       expect(rowOf(result.current, 'h1')).toMatchObject({
         icon: '💪',
-        cueLine: '🕐 언제 · 아침 커피 후',
-        badge: null,
-        progressLine: '0 / 5reps',
+        cue: '아침 커피 후',
+        statusLine: '0 / 5reps',
+        milestoneLine: '🏁 15reps 남음',
         progressRatio: 0,
         floorMet: false,
         canLog: true,
       });
-      expect(rowOf(result.current, 'b1').cueLine).toBeNull();
+      expect(rowOf(result.current, 'b1').cue).toBeNull();
     });
 
     it("shows the habit's own icon when one was picked, and the stat's icon otherwise", async () => {
@@ -1441,17 +1442,16 @@ describe('useToday', () => {
       expect(rowOf(result.current, 'b1').icon).toBe('🧘');
     });
 
-    it('fills the bar toward the floor and marks the card once the floor is met', async () => {
+    it('fills the ring toward the floor and marks the card once the floor is met', async () => {
       const result = await todayScreen(new LocalRepository(await seed([habit()])));
 
       await log(result, 'h1', 3);
-      await settle(() => expect(rowOf(result.current, 'h1').progressLine).toBe('3 / 5reps'));
+      await settle(() => expect(rowOf(result.current, 'h1').statusLine).toBe('3 / 5reps'));
       expect(rowOf(result.current, 'h1').progressRatio).toBe(0.6);
 
       await log(result, 'h1', 2);
-      await settle(() => expect(rowOf(result.current, 'h1').badge).toBe('✓ 했어요'));
+      await settle(() => expect(rowOf(result.current, 'h1').statusLine).toBe('5reps · 목표까지 3reps'));
       expect(rowOf(result.current, 'h1')).toMatchObject({
-        progressLine: '5reps · 목표까지 3reps',
         progressRatio: 5 / 8,
         floorMet: true,
         // A count habit whose floor is met keeps its button pressable (§6.2 yes/no path).
@@ -1469,33 +1469,32 @@ describe('useToday', () => {
 
       await settle(() => expect(rowOf(result.current, 'h2').floorMet).toBe(true));
       for (const id of ['h1', 'h2']) {
-        expect(rowOf(result.current, id)).toMatchObject({ progressLine: '6 / 5reps', progressRatio: 1 });
+        expect(rowOf(result.current, id)).toMatchObject({ statusLine: '6 / 5reps', progressRatio: 1 });
       }
     });
 
-    it('reads ★ 목표까지 했어요 and the target line past the target', async () => {
+    it('marks the line with ★ past the target', async () => {
       const result = await todayScreen(new LocalRepository(await seed([habit()])));
 
       await log(result, 'h1', 8);
 
-      await settle(() => expect(rowOf(result.current, 'h1').badge).toBe('★ 목표까지 했어요'));
-      expect(rowOf(result.current, 'h1').progressLine).toBe('8reps · 목표 8reps');
-      expect(rowOf(result.current, 'h1').totalLine).toBe('🏁 지금까지 8reps · 15reps까지 7reps');
+      await settle(() => expect(rowOf(result.current, 'h1').statusLine).toBe('★ 8reps · 목표 8reps'));
+      expect(rowOf(result.current, 'h1').milestoneLine).toBe('🏁 7reps 남음');
     });
 
-    it('reads 아직이에요 with no bar on a yes/no habit, and disables it once done', async () => {
+    it('reads 아직이에요 with an empty ring on a yes/no habit, and disables it once done', async () => {
       const result = await todayScreen(new LocalRepository(await seed([binary()])));
 
       expect(rowOf(result.current, 'b1')).toMatchObject({
-        progressLine: '아직이에요',
-        progressRatio: null,
+        statusLine: '아직이에요',
+        progressRatio: 0,
         canLog: true,
       });
 
       await log(result, 'b1', 1);
 
-      await settle(() => expect(rowOf(result.current, 'b1').badge).toBe('✓ 했어요'));
-      expect(rowOf(result.current, 'b1')).toMatchObject({ progressLine: null, canLog: false });
+      await settle(() => expect(rowOf(result.current, 'b1').statusLine).toBe('✓ 했어요'));
+      expect(rowOf(result.current, 'b1')).toMatchObject({ progressRatio: 1, canLog: false });
     });
 
     it('marks a card skipped today with the skip word', async () => {
@@ -1503,7 +1502,7 @@ describe('useToday', () => {
 
       await logSkip(result, habit(), 'cue');
 
-      await settle(() => expect(rowOf(result.current, 'h1').badge).toBe('− 못 했어요'));
+      await settle(() => expect(rowOf(result.current, 'h1').statusLine).toBe('− 못 했어요'));
     });
   });
 
@@ -1525,8 +1524,15 @@ describe('useToday', () => {
       };
     }
 
+    // Yesterday is their first day: a second miss would raise the adjustment card (#198).
     async function seedWith(habits: Habit[], entries: HabitEntry[] = []) {
-      const repository = new LocalRepository(await seed(habits));
+      const repository = new LocalRepository(
+        await seed(
+          habits.map((h) =>
+            h.createdAt < YESTERDAY ? { ...h, createdAt: `${YESTERDAY}T08:00:00.000Z` } : h,
+          ),
+        ),
+      );
       for (const entry of entries) await repository.upsertEntry(entry);
       return repository;
     }
@@ -1539,13 +1545,12 @@ describe('useToday', () => {
       expect(result.current.yesterdayBanner).toBeNull();
     });
 
-    it('names the one blank habit and offers 했어요 and 못 했어요 in the banner (1)', async () => {
+    it('names the one blank habit (1)', async () => {
       const result = await todayScreen(await seedWith([habit()]));
 
       expect(result.current.yesterdayBanner).toMatchObject({
         count: 1,
-        title: '🌙 어제 팔굽혀펴기 기록이 비어 있어요.',
-        single: { id: 'h1' },
+        title: '🌙 어제 팔굽혀펴기 기록이 비어 있어요',
       });
     });
 
@@ -1555,7 +1560,6 @@ describe('useToday', () => {
       expect(result.current.yesterdayBanner).toMatchObject({
         count: 3,
         title: '🌙 어제 기록이 빈 습관 3개',
-        single: null,
       });
       expect(result.current.yesterdayBanner?.blanks.map((blank) => blank.label)).toEqual([
         '💪 팔굽혀펴기',
@@ -1624,7 +1628,7 @@ describe('useToday', () => {
       await act$(() => result.current.openSkip('b1', 'yesterday'));
       await act$(() => result.current.skipFromSheet('cue'));
       await settle(() => expect(result.current.yesterdayBanner?.count).toBe(1));
-      expect(result.current.yesterdayBanner?.title).toBe('🌙 어제 스트레칭 기록이 비어 있어요.');
+      expect(result.current.yesterdayBanner?.title).toBe('🌙 어제 스트레칭 기록이 비어 있어요');
       expect(result.current.sheet?.kind).toBe('yesterdayList');
 
       await act$(() => result.current.openRecord('b2', 'yesterday'));
@@ -2055,13 +2059,13 @@ describe('useToday — order editing', () => {
 });
 
 
-it('shows independent when and how lines and hides empty values', async () => {
+it('trims the 언제 value and hides an empty one', async () => {
   const repo = new LocalRepository(new MemoryKV());
   await repo.upsertHabit(habit({ cue: '  아침 식사 후  ', method: '  책상에서 읽기  ' }));
   await repo.upsertHabit(binary({ cue: ' ', method: undefined }));
   const result = await todayScreen(repo);
-  expect(rowOf(result.current, 'h1')).toMatchObject({ cueLine: '🕐 언제 · 아침 식사 후', methodLine: '📝 어떻게 · 책상에서 읽기' });
-  expect(rowOf(result.current, 'b1')).toMatchObject({ cueLine: null, methodLine: null });
+  expect(rowOf(result.current, 'h1')).toMatchObject({ cue: '아침 식사 후' });
+  expect(rowOf(result.current, 'b1')).toMatchObject({ cue: null });
 });
 
 it('blocks duplicate order saves, moves and cancellation while saving', async () => {
@@ -2108,4 +2112,138 @@ it('keeps the chosen order after logging, reload and a new day', async () => {
   const next = renderHook(() => useToday({ today: addDays(TODAY, 1) }), { wrapper: wrapperFor(repo) });
   await waitFor(() => expect(next.result.current.loading).toBe(false));
   expect(next.result.current.rows.map(row => row.habit.id)).toEqual(['b', 'a']);
+});
+
+describe('the adjustment card (#198)', () => {
+  const YESTERDAY = addDays(TODAY, -1);
+  const ready: ReminderPush = { status: () => 'ready', subscribe: async () => null };
+
+  /** Three blank days since the habit was made, unless told otherwise. */
+  async function adjustScreen(repository: HabitRepository, push?: ReminderPush) {
+    const { result } = renderHook(() => useToday({ today: TODAY, now: stepClock(), push }), {
+      wrapper: wrapperFor(repository),
+    });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    return result;
+  }
+
+  const reading = (over: Partial<Habit> = {}) =>
+    habit({ name: '독서', icon: '📖', floor: 10, floorUnit: '쪽', target: 20, ...over });
+
+  it('offers a third of the floor, and takes the habit out of the yesterday banner', async () => {
+    const result = await adjustScreen(new LocalRepository(await seed([reading(), binary()])));
+
+    expect(result.current.adjustment).toEqual({
+      title: '📖 독서 · 3일 비었어요',
+      body: '당분간 10쪽 대신 3쪽만 할까요?',
+      acceptLabel: '3쪽만',
+      canFillYesterday: true,
+      busy: false,
+    });
+    expect(result.current.yesterdayBanner?.blanks.map(({ habit: h }) => h.id)).toEqual(['b1']);
+  });
+
+  it('shrinks the floor and records the answer once on a double tap', async () => {
+    const repository = new LocalRepository(await seed([reading(), reading({ id: 'h2', name: '걷기' })]));
+    const result = await adjustScreen(repository);
+
+    await act(async () => {
+      const first = result.current.acceptAdjustment();
+      void result.current.acceptAdjustment();
+      expect(await first).toBeNull();
+    });
+    await waitFor(() => expect(rowOf(result.current, 'h1').habit.floor).toBe(3));
+
+    expect(await repository.getHabit('h1')).toMatchObject({ floor: 3, target: 20 });
+    const sessions = await repository.getReflectionSessions('h1');
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0]).toMatchObject({
+      flags: [],
+      suggestedAction: 'lower_floor',
+      chosenAction: 'lower_floor',
+      designBefore: { floor: 10 },
+      designAfter: { floor: 3 },
+    });
+    // One a day: the second habit waits, and neither card comes back on a fresh screen.
+    expect(result.current.adjustment).toBeNull();
+    expect((await adjustScreen(repository)).current.adjustment).toBeNull();
+  });
+
+  it('keeps the design on 그대로 and hands yesterday back to the banner', async () => {
+    const repository = new LocalRepository(await seed([reading()]));
+    const result = await adjustScreen(repository);
+    expect(result.current.yesterdayBanner).toBeNull();
+
+    await act(async () => result.current.keepDesign());
+
+    expect(result.current.adjustment).toBeNull();
+    expect(result.current.yesterdayBanner?.blanks.map(({ habit: h }) => h.id)).toEqual(['h1']);
+    expect((await repository.getHabit('h1'))?.floor).toBe(10);
+    const [session] = await repository.getReflectionSessions('h1');
+    expect(session).toMatchObject({ suggestedAction: 'lower_floor', chosenAction: 'keep' });
+  });
+
+  it('opens yesterday on 어제 했어요, and goes away once it is filled', async () => {
+    const result = await adjustScreen(new LocalRepository(await seed([reading()])));
+
+    act(() => result.current.fillAdjustedYesterday());
+    expect(result.current.sheet).toMatchObject({ kind: 'record', day: 'yesterday' });
+    await act(async () => result.current.recordFromSheet(10));
+
+    await waitFor(() => expect(result.current.adjustment).toBeNull());
+  });
+
+  it('does not offer 어제 했어요 when yesterday holds a reasoned skip', async () => {
+    const repository = new LocalRepository(await seed([reading()]));
+    await repository.upsertEntry({
+      id: 'y', habitId: 'h1', date: YESTERDAY, timestamp: `${YESTERDAY}T09:00:00.000Z`, actual: 0, skipReason: 'floor',
+    });
+    expect((await adjustScreen(repository)).current.adjustment?.canFillYesterday).toBe(false);
+  });
+
+  it('offers a reminder on a yes/no habit, and opens the design edit sheet', async () => {
+    const repository = new LocalRepository(await seed([binary()]));
+    const result = await adjustScreen(repository, ready);
+    expect(result.current.adjustment).toMatchObject({
+      body: '정한 시각에 알려 드릴까요?',
+      acceptLabel: '시각 고르기',
+    });
+
+    let next: unknown;
+    await act(async () => {
+      next = await result.current.acceptAdjustment();
+    });
+
+    expect(next).toEqual({ pathname: '/habit/[id]', params: { id: 'b1', edit: '1' } });
+    expect(await repository.getReflectionSessions('b1')).toHaveLength(1);
+    expect(result.current.adjustment).toBeNull();
+  });
+
+  it('is withheld while the order is edited', async () => {
+    const result = await adjustScreen(new LocalRepository(await seed([reading(), binary()])));
+    act(() => result.current.startOrderEdit());
+    expect(result.current.adjustment).toBeNull();
+  });
+
+  it('says a failed answer and keeps the card', async () => {
+    const repository = new LocalRepository(await seed([reading()]));
+    const result = await adjustScreen(repository);
+    jest.spyOn(repository, 'upsertHabit').mockRejectedValueOnce(new Error('offline'));
+
+    await act(async () => void (await result.current.acceptAdjustment()));
+    expect(result.current.failure).not.toBeNull();
+    expect(result.current.adjustment?.busy).toBe(false);
+
+    await act(async () => result.current.failure?.retry());
+    await waitFor(() => expect(result.current.adjustment).toBeNull());
+    expect((await repository.getHabit('h1'))?.floor).toBe(3);
+  });
+
+  it('offers nothing when the sessions cannot be read', async () => {
+    const repository = new LocalRepository(await seed([reading()]));
+    jest.spyOn(repository, 'getReflectionSessions').mockRejectedValue(new Error('offline'));
+    const result = await adjustScreen(repository);
+    expect(result.current.adjustment).toBeNull();
+    expect(result.current.rows).toHaveLength(1);
+  });
 });

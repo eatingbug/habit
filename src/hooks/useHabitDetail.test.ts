@@ -1205,6 +1205,26 @@ describe('useHabitDetail — the design card (§6.5 Design card)', () => {
     expect(result.current.designCard).toMatchObject({ floor: null, target: null });
   });
 
+  it('shows the total and the next milestone (§4.8)', async () => {
+    const repository = await seed(habit({ floor: 5, floorUnit: '회' }));
+    expect((await detail(repository)).current.totalLine).toBe('🏁 첫 마일스톤 15회');
+
+    const day = addDays(TODAY, -1);
+    await repository.upsertEntry({ id: 'e', habitId: 'h1', date: day, timestamp: `${day}T09:00:00.000Z`, actual: 8 });
+    expect((await detail(repository)).current.totalLine).toBe('🏁 지금까지 8회 · 15회까지 7회');
+  });
+
+  it('opens on the edit sheet when the adjustment card sent the user here (#198)', async () => {
+    const repository = await seed(habit());
+    const { result } = renderHook(() => useHabitDetail('h1', { today: TODAY, edit: true }), {
+      wrapper: wrapperFor(repository),
+    });
+    await waitFor(() => expect(result.current.sheet?.kind).toBe('design'));
+
+    act(() => result.current.closeSheet());
+    expect(result.current.sheet).toBeNull();
+  });
+
   it('opens the edit sheet on 수정, and a stored edit closes it', async () => {
     const result = await detail(await seed(habit()));
 

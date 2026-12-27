@@ -2,13 +2,13 @@ import type { Href } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
-  cardBadge,
+  ADJUSTMENT_COPY,
+  adjustmentTitle,
   cardProgressLine,
-  cardTotalLine,
   countChipLabel,
-  cueLine,
-  methodLine,
+  milestoneLeftLine,
   DAY_STATE_WORDS,
+  dayStateBadge,
   DAY_WORDS,
   editTimeLabel,
   foldLabel,
@@ -18,19 +18,23 @@ import {
   LOAD_FAILED_NOTE,
   LOG_TYPE_LABELS,
   longDateLabel,
+  SAVE_FAILED_NOTE,
+  shrinkBody,
+  shrinkLabel,
   SKIP_REASON_LABELS,
   TODAY_COPY,
   ORDER_COPY,
   yesterdayBannerTitle,
 } from '@/config/copy';
 import { useRepository } from '@/context/RepositoryContext';
+import { adjustmentFor, nextAdjustment } from '@/domain/adjustment';
 import { isBackfilledRow, isBackfillableDate } from '@/domain/backfill';
 import {
   type ClassifiedDay,
   dayStates,
   isFloorMet,
 } from '@/domain/classify';
-import { addDays, compareDates, dateOf, weekdayOf } from '@/domain/dates';
+import { addDays, compareDates, dateOf, mondayOf, weekdayOf } from '@/domain/dates';
 import { deleteOutcome, type DeleteOutcome } from '@/domain/deleteEffect';
 import { sortByDomainOrder } from '@/domain/feed';
 import type { HabitWithEntries } from '@/domain/score';
@@ -43,7 +47,16 @@ import {
   restampedAtLocalTime,
   timestampAtLocalTime,
 } from '@/lib/device';
-import type { FreeLog, Habit, HabitEntry, LogType, SkipReason } from '@/models';
+import { browserReminderPush, type ReminderPush } from '@/lib/reminderPush';
+import type {
+  FreeLog,
+  Habit,
+  HabitEntry,
+  LogType,
+  ReflectionAction,
+  ReflectionSession,
+  SkipReason,
+} from '@/models';
 
 import { useFailure, type Failure } from './failure';
 import { useHistories } from './history';
@@ -65,6 +78,7 @@ import {
   type QuickLogToast,
   type Celebration,
 } from './useQuickLog';
+import { snapshot } from './useReflection';
 
 /**
  * Today's recording path — SPEC §6.2.
@@ -101,24 +115,21 @@ export interface TodayHabitRow extends LogAffordances {
   day?: ClassifiedDay;
   /** The habit card's icon (`habitIcon`). */
   icon: string;
-  /** "🕐 언제 · 자기 전", or `null` when unset. */
-  cueLine: string | null;
-  methodLine: string | null;
-  /** "✓ 했어요", "★ 목표까지 했어요" or "− 못 했어요", or `null` (`cardBadge`). */
-  badge: string | null;
+  /** The 언제 value beside the name, or `null` when unset. */
+  cue: string | null;
   /**
-   * "6 / 10쪽", past the floor "15쪽 · 목표까지 15쪽", past the target "30쪽 · 목표 30쪽",
-   * or "아직이에요" on a yes/no habit not done yet. `null` on a yes/no habit that is
-   * done, whose badge says it all.
+   * "6 / 10쪽", past the floor "15쪽 · 목표까지 15쪽", past the target
+   * "★ 30쪽 · 목표 30쪽". A yes/no habit reads "아직이에요" or "✓ 했어요". A day skipped
+   * with a reason reads "− 못 했어요".
    */
-  progressLine: string | null;
+  statusLine: string;
   /**
-   * The bar's fill, 0..1 of the floor, then of the target once the floor is met. `null`
-   * on a yes/no habit, which has no bar.
+   * The ring's fill, 0..1 of the floor, then of the target once the floor is met. A
+   * yes/no habit is empty or full.
    */
-  progressRatio: number | null;
-  /** "🏁 지금까지 780쪽 · 800쪽까지 20쪽": the total through today (§4.8), whatever `date` is. */
-  totalLine: string;
+  progressRatio: number;
+  /** "🏁 20쪽 남음": what the total through today (§4.8) still needs, whatever `date` is. */
+  milestoneLine: string;
   /** The floor is met today: ✓ button, `done` border and bar (§6.0 Visual rules). */
   floorMet: boolean;
   /** False only on a yes/no habit already done today: its ✓ button is disabled (§6.2). */
@@ -135,19 +146,28 @@ export interface YesterdayBlank {
   label: string;
 }
 
+/** The adjustment card (§4.9, #198): one habit missed two days or more in a row. */
+export interface AdjustmentCard {
+  /** "📖 독서 · 이틀 비었어요". */
+  title: string;
+  body: string;
+  /** "3쪽만" or "시각 고르기". */
+  acceptLabel: string;
+  /** Is 어제 했어요 offered? Only while yesterday holds no record. */
+  canFillYesterday: boolean;
+  /** An answer is being written. */
+  busy: boolean;
+}
+
 /**
  * The yesterday banner (#135, §6.2): one banner over every habit whose yesterday is
- * `missed`. `null` when there is none, and on any date but today.
+ * `missed`, less the one the adjustment card already names. `null` when there is none,
+ * and on any date but today.
  */
 export interface YesterdayBanner {
   count: number;
-  /** "🌙 어제 명상 기록이 비어 있어요." or "🌙 어제 기록이 빈 습관 3개". */
+  /** "🌙 어제 명상 기록이 비어 있어요" or "🌙 어제 기록이 빈 습관 3개". */
   title: string;
-  /**
-   * The habit when exactly one is blank: 했어요 and 못 했어요 sit in the banner. `null`
-   * with two or more: one 채우기 opens the list sheet.
-   */
-  single: Habit | null;
   blanks: YesterdayBlank[];
 }
 
@@ -427,10 +447,21 @@ export interface TodayView {
   backToToday: { label: string; href: Href } | null;
   /** May the 끄적이기 button show? Today only — see `logFree`. */
   freeLogAvailable: boolean;
-  /** "✅ 3개 중 1개 했어요", or `null` with no habits. */
+  /** "✅ 1 / 3", or `null` with no habits. */
   countChip: string | null;
   /** "오늘 기록 2개" — the fold over `feed`. */
   foldLabel: string;
+  /** The adjustment card (#198), or `null` — see `AdjustmentCard`. */
+  adjustment: AdjustmentCard | null;
+  /**
+   * Take the adjustment. Resolves to the screen to open next: the design edit sheet when
+   * a reminder was offered, `null` when the floor was shrunk or the write failed.
+   */
+  acceptAdjustment(): Promise<Href | null>;
+  /** 그대로: the design stays, and the habit is left alone for a while. */
+  keepDesign(): Promise<void>;
+  /** 어제 했어요: the record sheet for yesterday. */
+  fillAdjustedYesterday(): void;
   /** The yesterday banner (#135), or `null` — see `YesterdayBanner`. */
   yesterdayBanner: YesterdayBanner | null;
   /** The open sheet, or `null` — see `TodaySheet`. */
@@ -605,23 +636,19 @@ function cardOf(
   const cue = habit.cue?.trim();
   const { total } = habitTotal(habit, history);
 
+  function statusLineOf(): string {
+    if (day?.state === 'skip') return dayStateBadge('skip');
+    if (!isCount) return floorMet ? dayStateBadge('done') : DAY_STATE_WORDS.pending;
+    const line = cardProgressLine({ sum, floor, unit: habit.floorUnit, target });
+    return target != null && sum >= target ? `★ ${line}` : line;
+  }
+
   return {
     icon: habitIcon(habit),
-    cueLine: cue != null && cue.length > 0 ? cueLine(cue) : null,
-    methodLine: habit.method?.trim() ? methodLine(habit.method.trim()) : null,
-    badge: day == null ? null : cardBadge(day.state),
-    progressLine: isCount
-      ? cardProgressLine({
-          sum,
-          floor,
-          unit: habit.floorUnit,
-          target,
-        })
-      : floorMet || day?.state === 'skip'
-        ? null
-        : DAY_STATE_WORDS.pending,
-    progressRatio: isCount ? Math.min(1, goal > 0 ? sum / goal : 0) : null,
-    totalLine: cardTotalLine(habit, total, nextTotalMilestone(total, habit.floor)),
+    cue: cue ? cue : null,
+    statusLine: statusLineOf(),
+    progressRatio: isCount ? Math.min(1, goal > 0 ? sum / goal : 0) : floorMet ? 1 : 0,
+    milestoneLine: milestoneLeftLine(habit, total, nextTotalMilestone(total, habit.floor)),
     floorMet,
     canLog: isCount || !floorMet,
   };
@@ -754,10 +781,11 @@ export function useToday({
   today = localToday(),
   date = today,
   now = () => new Date(),
-}: { today?: string; date?: string; now?: () => Date } = {}): TodayView {
+  push = browserReminderPush,
+}: { today?: string; date?: string; now?: () => Date; push?: ReminderPush } = {}): TodayView {
   const repository = useRepository();
   const histories = useHistories(today);
-  const { failure, report, clear } = useFailure();
+  const { failure, report, clear, attempt } = useFailure();
   /**
    * The free logs, with the date they were read for. They stay outside `useHistories`:
    * they are keyed on `date`, and no habit owns them.
@@ -802,8 +830,48 @@ export function useToday({
     date,
     today,
   );
+
+  /**
+   * The reflection sessions, read only while some habit qualifies for an adjustment:
+   * on most days there is none. `list: null` ⇒ not read, or the read failed, and no card
+   * is offered. The outer `null` ⇒ not settled yet, which holds the first paint so the
+   * card does not push the screen down after it.
+   */
+  const [sessions, setSessions] = useState<{ list: ReflectionSession[] | null } | null>(null);
+  const canRemind = push.status() === 'ready';
+  const adjustable =
+    date === today &&
+    loaded.rows.some(
+      ({ habit }) =>
+        adjustmentFor(habit, loaded.history.get(habit.id) ?? [], today, canRemind) != null,
+    );
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function load() {
+      const list = adjustable
+        ? await Promise.all(
+            histories.histories.map(({ habit }) => repository.getReflectionSessions(habit.id)),
+          )
+        : null;
+      if (!cancelled) setSessions({ list: list?.flat() ?? null });
+    }
+
+    load().catch(() => {
+      if (!cancelled) setSessions({ list: null });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [repository, histories.histories, adjustable]);
+
   // A failed read lowers `loading` too: a spinner that never ends reads as "no habits yet".
-  const loading = histories.loading || (freeLogs == null && failure == null);
+  const loading =
+    histories.loading ||
+    (freeLogs == null && failure == null) ||
+    (adjustable && sessions == null);
 
   const [orderDraft, setOrderDraft] = useState<{ original: string[]; ids: string[] } | null>(null);
   const [orderSaving, setOrderSaving] = useState(false);
@@ -954,6 +1022,73 @@ export function useToday({
     earliest,
   };
 
+  const adjustment =
+    !adjustable || sessions?.list == null || orderDraft != null
+      ? null
+      : nextAdjustment(
+          loaded.rows.map(({ habit }) => ({ habit, entries: loaded.history.get(habit.id) ?? [] })),
+          sessions.list.flatMap(({ habitId, committedAt }) =>
+            committedAt == null ? [] : [{ habitId, date: localToday(new Date(committedAt)) }],
+          ),
+          today,
+          canRemind,
+        );
+  // The guard itself: two taps in one render share one `answering` value.
+  const answeringRef = useRef(false);
+  const [answering, setAnswering] = useState(false);
+
+  /**
+   * Record one answer as a reflection session, which is what keeps the card quiet
+   * afterwards. The habit goes first, for the reason `useReflection.commit` gives.
+   */
+  async function answerAdjustment(
+    next: Habit,
+    suggestedAction: ReflectionAction,
+    chosenAction: ReflectionAction,
+  ): Promise<boolean> {
+    if (adjustment == null || answeringRef.current) return false;
+    const { habit } = adjustment;
+    const session: ReflectionSession = {
+      id: newId(),
+      habitId: habit.id,
+      weekOf: mondayOf(today),
+      // No diagnosis was made: `missed` names no component (ADR-0002).
+      flags: [],
+      suggestedAction,
+      chosenAction,
+      designBefore: snapshot(habit),
+      designAfter: snapshot(next),
+      committedAt: now().toISOString(),
+    };
+    answeringRef.current = true;
+    setAnswering(true);
+    let wrote = false;
+    await attempt(SAVE_FAILED_NOTE, async () => {
+      if (next !== habit) await repository.upsertHabit(next);
+      await repository.upsertReflectionSession(session);
+      wrote = true;
+      // Held here at once, so the card does not come back while the reload runs.
+      setSessions((held) => ({ list: [...(held?.list ?? []), session] }));
+      if (next !== habit) reload();
+    });
+    answeringRef.current = false;
+    setAnswering(false);
+    return wrote;
+  }
+
+  async function acceptAdjustment(): Promise<Href | null> {
+    if (adjustment == null) return null;
+    const { habit } = adjustment;
+    if (adjustment.kind === 'shrink') {
+      await answerAdjustment({ ...habit, floor: adjustment.floor }, 'lower_floor', 'lower_floor');
+      return null;
+    }
+    // A reminder is no part of the design snapshot, so the session reads `keep`.
+    return (await answerAdjustment(habit, 'keep', 'keep'))
+      ? { pathname: '/habit/[id]', params: { id: habit.id, edit: '1' } }
+      : null;
+  }
+
   /**
    * The habits blank yesterday (#135): created by yesterday, and yesterday classified
    * `missed` through the domain over the loaded history. A paused yesterday has no
@@ -963,7 +1098,7 @@ export function useToday({
    * filled habit drops out of the list by itself. Withheld on any date but today — the
    * banner names 어제, which is only yesterday when the screen shows today.
    */
-  const blanks: YesterdayBlank[] = dateControl.isBackfill
+  const blankYesterday: YesterdayBlank[] = dateControl.isBackfill
     ? []
     : loaded.rows
         .filter(
@@ -973,6 +1108,8 @@ export function useToday({
               ?.state === 'missed',
         )
         .map((row) => ({ habit: row.habit, label: labelOf(row.habit) }));
+  /** The banner's and the list's: one habit is asked about once on a screen. */
+  const blanks = blankYesterday.filter(({ habit }) => habit.id !== adjustment?.habit.id);
 
   const yesterdayBanner: YesterdayBanner | null =
     blanks.length === 0
@@ -980,7 +1117,6 @@ export function useToday({
       : {
           count: blanks.length,
           title: yesterdayBannerTitle(blanks.map((blank) => blank.habit.name)),
-          single: blanks.length === 1 ? blanks[0].habit : null,
           blanks,
         };
 
@@ -1046,7 +1182,7 @@ export function useToday({
   /** The habit a record or skip sheet is about, on its day, with that day's affordances. */
   function sheetTarget(habitId: string, day: SheetDay) {
     if (day === 'yesterday') {
-      const blank = blanks.find((b) => b.habit.id === habitId);
+      const blank = blankYesterday.find((b) => b.habit.id === habitId);
       if (blank == null) return null;
       const dayRow = dayStates(
         blank.habit,
@@ -1234,6 +1370,31 @@ export function useToday({
     freeLogAvailable,
     countChip: loaded.rows.length === 0 ? null : countChipLabel(loaded.rows.length, floorMetCount),
     foldLabel: foldLabel(loaded.feed.length),
+    adjustment:
+      adjustment == null
+        ? null
+        : {
+            title: adjustmentTitle(habitIcon(adjustment.habit), adjustment.habit.name, adjustment.misses),
+            ...(adjustment.kind === 'shrink'
+              ? {
+                  body: shrinkBody(adjustment.habit.floor, adjustment.floor, adjustment.habit.floorUnit),
+                  acceptLabel: shrinkLabel(adjustment.floor, adjustment.habit.floorUnit),
+                }
+              : {
+                  body: adjustment.forgot ? ADJUSTMENT_COPY.forgot : ADJUSTMENT_COPY.remind,
+                  acceptLabel: ADJUSTMENT_COPY.pickTime,
+                }),
+            canFillYesterday: blankYesterday.some(({ habit }) => habit.id === adjustment.habit.id),
+            busy: answering,
+          },
+    acceptAdjustment,
+    keepDesign: async () => {
+      if (adjustment == null) return;
+      await answerAdjustment(adjustment.habit, adjustment.kind === 'shrink' ? 'lower_floor' : 'keep', 'keep');
+    },
+    fillAdjustedYesterday: () => {
+      if (adjustment != null) openRecord(adjustment.habit.id, 'yesterday');
+    },
     yesterdayBanner,
     sheet,
     openRecord,
