@@ -693,7 +693,62 @@ export const UNDO_TOAST_COPY = {
 export const CELEBRATION_COPY = {
   /** After the streak number, which is drawn in `streak` ink: "3" + "일 연속!". */
   streakSuffix: '일 연속!',
+  /** Under the total milestone, which is drawn in `stat` ink: "800쪽" + "여기까지 쌓았어요!". */
+  totalTitle: '여기까지 쌓았어요!',
 } as const;
+
+/** A total's unit: the habit's own, or 일 on a yes/no habit, whose total counts days. */
+function totalUnit(habit: Pick<Habit, 'kind' | 'floorUnit'>): string {
+  return habit.kind === 'binary' ? '일' : habit.floorUnit;
+}
+
+/** "800쪽" — a total or a total milestone. */
+export function totalAmount(habit: Pick<Habit, 'kind' | 'floorUnit'>, total: number): string {
+  return `${total}${totalUnit(habit)}`;
+}
+
+/**
+ * "🏁 지금까지 780쪽 · 800쪽까지 20쪽" — a habit card's total line (§6.2). With nothing
+ * recorded yet it names the first milestone alone.
+ */
+export function cardTotalLine(
+  habit: Pick<Habit, 'kind' | 'floorUnit'>,
+  total: number,
+  next: number,
+): string {
+  if (total === 0) return `🏁 첫 마일스톤 ${totalAmount(habit, next)}`;
+  // Amounts may be decimal, as in `cardProgressLine`.
+  const left = Number((next - total).toFixed(2));
+  return `🏁 지금까지 ${totalAmount(habit, total)} · ${totalAmount(habit, next)}까지 ${totalAmount(habit, left)}`;
+}
+
+/** "📖 독서 · 47일 동안 모은 양이에요" — the total popup's line. A yes/no total is the days. */
+export function totalCelebrationLine(
+  habit: Pick<Habit, 'name' | 'kind' | 'statId' | 'icon'>,
+  days: number,
+): string {
+  const what = habit.kind === 'binary' ? '지금까지 한 날이에요' : `${days}일 동안 모은 양이에요`;
+  return `${habitIcon(habit)} ${habit.name} · ${what}`;
+}
+
+/** "다음은 900쪽" — the total popup's next milestone. */
+export function nextTotalLine(habit: Pick<Habit, 'kind' | 'floorUnit'>, next: number): string {
+  return `다음은 ${totalAmount(habit, next)}`;
+}
+
+/** "🔥 3일 연속" — the streak banner's place in a total popup that shows instead of it. */
+export function streakLine(streak: number): string {
+  return `🔥 ${streak}일 연속`;
+}
+
+/** "🏁 지금까지 800쪽 · 다음은 900쪽" — a total milestone inside a streak popup. */
+export function streakPopupTotalLine(
+  habit: Pick<Habit, 'kind' | 'floorUnit'>,
+  reached: number,
+  next: number,
+): string {
+  return `🏁 지금까지 ${totalAmount(habit, reached)} · ${nextTotalLine(habit, next)}`;
+}
 
 /** Weekday labels from Sunday, for the celebration's week and the date headers. */
 export const WEEKDAY_LABELS = ['일', '월', '화', '수', '목', '금', '토'] as const;

@@ -9,7 +9,7 @@ import { dayStates } from '@/domain/classify';
 import { addDays } from '@/domain/dates';
 import type { Habit, HabitEntry, SkipReason } from '@/models';
 
-import { logAffordances, useQuickLog, type QuickLog } from './useQuickLog';
+import { logAffordances, useQuickLog, type QuickLog, type StreakCelebration } from './useQuickLog';
 
 /**
  * The hook seam (jest.config.js): a real `LocalRepository` over `MemoryKV`, so the
@@ -611,16 +611,16 @@ describe('useQuickLog', () => {
 
       await log(result, reading, 5);
 
-      const celebration = result.current.celebration;
+      const celebration = result.current.celebration as StreakCelebration;
       expect(celebration).toMatchObject({
         kind: 'banner',
         entryId: result.current.toast?.entryId,
         streak: 2,
         line: '📖 독서 오늘 몫을 채웠어요',
       });
-      expect(celebration?.starLine).toBeUndefined();
+      expect(celebration.starLine).toBeUndefined();
       // 2026-03-01 is a Sunday, so it opens the week and only it is done this week.
-      expect(celebration?.week).toEqual([
+      expect(celebration.week).toEqual([
         { label: '일', done: true, today: true },
         { label: '월', done: false, today: false },
         { label: '화', done: false, today: false },
@@ -654,9 +654,11 @@ describe('useQuickLog', () => {
 
     it('changes the copy when a backfill of yesterday raises the streak', async () => {
       const yesterday = addDays(TODAY, -1);
-      const { result } = quickLog(await repositoryWith([reading], floorDays(2, 3)), yesterday);
+      // Floor 4: a total of 15 is its first total milestone on a floor of 5.
+      const light = habit({ statId: 'intelligence', floor: 4 });
+      const { result } = quickLog(await repositoryWith([light], floorDays(2, 3)), yesterday);
 
-      await log(result, reading, 5);
+      await log(result, light, 4);
 
       expect(result.current.celebration).toMatchObject({
         kind: 'banner',
@@ -668,9 +670,11 @@ describe('useQuickLog', () => {
     it('names an older backfilled date by its date', async () => {
       // Days 1 and 3 are done; filling day 2 joins them into a run of three.
       const twoDaysAgo = addDays(TODAY, -2);
-      const { result } = quickLog(await repositoryWith([reading], floorDays(1, 3)), twoDaysAgo);
+      // Floor 4: a total of 15 is its first total milestone on a floor of 5.
+      const light = habit({ statId: 'intelligence', floor: 4 });
+      const { result } = quickLog(await repositoryWith([light], floorDays(1, 3)), twoDaysAgo);
 
-      await log(result, reading, 5);
+      await log(result, light, 4);
 
       expect(result.current.celebration?.line).toBe('📖 독서 2월 27일을 채워서 3일 연속이 됐어요');
     });
@@ -683,7 +687,7 @@ describe('useQuickLog', () => {
 
       expect(result.current.celebration).toMatchObject({ kind: 'milestone', streak: 5 });
       // `xpStreakBonus` has no day 5, so this day earns no bonus.
-      expect(result.current.celebration?.bonusLine).toBeUndefined();
+      expect(result.current.celebration).toHaveProperty('bonusLine', undefined);
     });
 
     it('puts the bonus 별 line in the popup when the day earns it', async () => {
@@ -786,6 +790,71 @@ describe('useQuickLog', () => {
 
         expect(result.current.celebration).toBeNull();
       });
+    });
+  });
+
+  /** Total milestone (§6.2 Total milestone, #196). Floor 5 has them at 15, 25, 50, 100, … */
+  describe('the total milestone (§6.2)', () => {
+    const born = `${addDays(TODAY, -10)}T09:00:00.000Z`;
+    const reading = habit({ statId: 'intelligence', createdAt: born });
+
+    function past(daysAgo: number, actual: number): HabitEntry {
+      const date = addDays(TODAY, -daysAgo);
+      return seededRow({ id: `p${daysAgo}`, date, timestamp: `${date}T07:00:00.000Z`, actual });
+    }
+
+    it('opens a popup with the milestone, the days behind it and the next one', async () => {
+      const { result } = quickLog(await repositoryWith([reading], [past(5, 45)]));
+
+      await log(result, reading, 3);
+      expect(result.current.celebration).toBeNull();
+      await log(result, reading, 1);
+      await log(result, reading, 1);
+
+      expect(result.current.celebration).toEqual({
+        entryId: result.current.toast?.entryId,
+        kind: 'total',
+        amount: '50쪽',
+        line: '📖 독서 · 2일 동안 모은 양이에요',
+        nextLine: '다음은 100쪽',
+        streakLine: '🔥 1일 연속',
+        starLine: undefined,
+      });
+    });
+
+    it('celebrates a partial log too, and leaves its toast alone', async () => {
+      const { result } = quickLog(await repositoryWith([reading], [past(5, 48)]));
+
+      await log(result, reading, 2);
+
+      expect(result.current.celebration).toMatchObject({ kind: 'total', streakLine: undefined });
+      expect(result.current.toast?.sub).toBe('조금이라도 했어요 · 최소량까지 3쪽 남았어요');
+    });
+
+    it('goes inside a streak milestone popup instead of replacing it', async () => {
+      const rows = [1, 2, 3, 4].map((n) => past(n, 5));
+      const { result } = quickLog(await repositoryWith([reading], rows));
+
+      await log(result, reading, 5);
+
+      expect(result.current.celebration).toMatchObject({
+        kind: 'milestone',
+        streak: 5,
+        totalLine: '🏁 지금까지 25쪽 · 다음은 50쪽',
+      });
+    });
+
+    it('celebrates one milestone once, even after an undo and a re-add', async () => {
+      const { result } = quickLog(await repositoryWith([reading], [past(5, 48)]));
+
+      await log(result, reading, 2);
+      await act(async () => {
+        await result.current.undoLast();
+        result.current.dismissCelebration();
+      });
+      await log(result, reading, 2);
+
+      expect(result.current.celebration).toBeNull();
     });
   });
 

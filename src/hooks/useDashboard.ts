@@ -38,7 +38,7 @@ import {
   logAffordances,
   useQuickLog,
   type QuickLogToast,
-  type StreakCelebration,
+  type Celebration,
 } from './useQuickLog';
 
 /**
@@ -192,7 +192,7 @@ export interface DashboardView {
   toast: QuickLogToast | null;
   undoLast(): Promise<void>;
   /** A backfill or today's log that raised the streak (§6.2 Streak celebration). */
-  celebration: StreakCelebration | null;
+  celebration: Celebration | null;
   dismissCelebration(): void;
   /**
    * Read the repository again. The Dashboard stays mounted under every screen it

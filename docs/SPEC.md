@@ -781,6 +781,22 @@ Transitions:
 - `paused → forming/established`: explicit resume action only. Closes the open interval
   with `to: today`; the pre-pause streak re-joins because the gap was never classified.
 
+### 4.8 Total milestones — `domain/totalMilestone.ts` (#196)
+
+```typescript
+function habitTotal(habit: Habit, entries: HabitEntry[]): { total: number; days: number }
+function nextTotalMilestone(total: number, floor: number): number
+function reachedTotalMilestone(before: number, after: number, floor: number): number | undefined
+```
+
+- `total` is the sum of activity rows on a count habit, and the days with activity on a
+  yes/no habit. A missed day never lowers it.
+- The step is the largest 1, 2 or 5 × 10ⁿ that is at most 10 floors
+  (`TUNING.totalMilestone`). Milestones sit on every multiple of the step, and at 30% and
+  50% of the first step. Floor 10: 30, 50, 100, 200, 300. Yes/no: 3, 5, 10, 20, 30.
+- Derived from the rows, never stored, and worth no XP. Changing the floor changes the
+  milestones ahead.
+
 ---
 
 ## 5. Repository Interface
@@ -980,7 +996,7 @@ Artboards: the tab bar at the bottom of `ReToday`, `ReDashboard` and `ReJournal`
 
 ### 6.2 Today (`app/(tabs)/today.tsx`)
 
-Artboards: `ReToday` (one habit blank yesterday), `ReTodayYesterday` (three habits blank yesterday, list sheet open), `ReTodaySheet` (record sheet), `ReTodaySkip` (skip reason sheet), `ReTodayFreeLog` (끄적이기 sheet), `ReTodayStreak` (streak banner and toast), `ReTodayMilestone` (milestone popup).
+Artboards: `ReToday` (one habit blank yesterday), `ReTodayYesterday` (three habits blank yesterday, list sheet open), `ReTodaySheet` (record sheet), `ReTodaySkip` (skip reason sheet), `ReTodayFreeLog` (끄적이기 sheet), `ReTodayStreak` (streak banner and toast), `ReTodayMilestone` (milestone popup), `ReTodayTotal` (total milestone popup).
 
 On screen (#90, #91):
 
@@ -997,6 +1013,7 @@ On screen (#90, #91):
 - Habit card: icon, name, the 언제·어디서 value, today's progress ("6 / 10쪽") with a progress bar, and a large `+` button.
 - Tap a card: Habit Detail (#175). The round button still opens the record sheet. While the order is being edited, the card does not open.
 - A card whose floor is met shows "✓ 했어요" and a ✓ button. With a target, its progress line shows what is left ("15쪽 · 목표까지 15쪽") and the bar fills toward the target (#175). A card past its target shows "★ 목표까지 했어요" and the progress line "30쪽 · 목표 30쪽".
+- The card's last line is the total and the next total milestone (§4.8): "🏁 지금까지 780쪽 · 800쪽까지 20쪽". With no record yet it reads "🏁 첫 마일스톤 30쪽". The total runs through today on a past date too.
 - 별 appear only in the toast and the celebration right after a log.
 - No 7-day strip on Today.
 - Today's records fold under "오늘 기록 N개", closed by default.
@@ -1044,6 +1061,15 @@ Streak celebration (`ReTodayStreak`, `ReTodayMilestone`, #97, #99):
 - One habit and one date celebrate once. Deleting and re-adding a record does not celebrate again.
 - A log that does not raise the streak shows no banner. Its reward shows as in Log-time reward feedback (C1) under Behaviour rules.
 - When banner and toast show together, the toast has no streak. It holds the amount, 별 and 실행취소.
+
+Total milestone (`ReTodayTotal`, #196):
+
+- One condition: a log took the habit's total to or past a total milestone (§4.8). Today's logs, backfills and `partial` logs all count.
+- A popup with confetti shows the milestone, the days behind it and the next one. It closes by itself after 3 seconds.
+- One log opens one celebration. The popup replaces a streak banner and shows "🔥 3일 연속" and the ★ line inside.
+- A streak milestone popup stays, and shows "🏁 지금까지 800쪽 · 다음은 900쪽" inside.
+- A log that passes several milestones shows the highest.
+- One milestone celebrates once. Deleting and re-adding a record does not celebrate again.
 
 Undo toast copy (#99):
 

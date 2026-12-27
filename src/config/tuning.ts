@@ -42,6 +42,14 @@ export const TUNING = {
    *  TODO §12.3: tune via playtest. */
   statLevelThresholds: [0, 420, 1200, 2700, 5400, 9000, 14000, 21000],
 
+  // §4.8 — Total milestones (#196).
+  totalMilestone: {
+    /** Milestones are at most this many floors apart. */
+    floorsPerStep: 10,
+    /** Extra milestones inside the first step, so the first one comes within days. */
+    earlyPercents: [30, 50],
+  },
+
   // §12.4 — Status-light thresholds.
   statusLight: {
     /** 🟡 at this many diagnosis flags or more. */

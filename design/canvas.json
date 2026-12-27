@@ -331,6 +331,24 @@
       "title": "오늘 · 못 한 이유 · 다크"
     },
     {
+      "file": "ReTodayTotal.dc.html",
+      "page": "page-3",
+      "x": 3600,
+      "y": 5920,
+      "w": 390,
+      "h": 940,
+      "title": "오늘 · 마일스톤 팝업 · 라이트"
+    },
+    {
+      "file": "ReTodayTotal.dark.dc.html",
+      "page": "page-3",
+      "x": 4020,
+      "y": 5920,
+      "w": 390,
+      "h": 940,
+      "title": "오늘 · 마일스톤 팝업 · 다크"
+    },
+    {
       "file": "ReSettings.dc.html",
       "page": "page-3",
       "x": 1800,

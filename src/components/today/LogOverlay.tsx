@@ -1,6 +1,6 @@
 import { Toast } from '@/components/re';
 import { UNDO_TOAST_COPY } from '@/config/copy';
-import type { QuickLogToast, StreakCelebration } from '@/hooks/useQuickLog';
+import type { Celebration, QuickLogToast } from '@/hooks/useQuickLog';
 
 import { MilestonePopup } from './MilestonePopup';
 import { StreakBanner } from './StreakBanner';
@@ -11,13 +11,13 @@ export const TOAST_CLEARANCE = 112;
 export interface LogOverlayProps {
   toast: QuickLogToast | null;
   onUndo: () => void;
-  celebration: StreakCelebration | null;
+  celebration: Celebration | null;
   onDismissCelebration: () => void;
 }
 
 /**
  * What floats over a screen after a log (SPEC §6.2): the undo toast, and the streak
- * banner or the milestone popup. Today and the Dashboard both draw it, from
+ * banner or a milestone popup. Today and the Dashboard both draw it, from
  * `useQuickLog`'s state passed through their hooks.
  */
 export function LogOverlay({ toast, onUndo, celebration, onDismissCelebration }: LogOverlayProps) {
@@ -34,7 +34,7 @@ export function LogOverlay({ toast, onUndo, celebration, onDismissCelebration }:
       {celebration?.kind === 'banner' && (
         <StreakBanner celebration={celebration} onDismiss={onDismissCelebration} />
       )}
-      {celebration?.kind === 'milestone' && (
+      {celebration != null && celebration.kind !== 'banner' && (
         <MilestonePopup celebration={celebration} onDismiss={onDismissCelebration} />
       )}
     </>

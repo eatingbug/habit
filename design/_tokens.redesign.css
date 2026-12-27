@@ -105,6 +105,7 @@ button{font:inherit; color:inherit; background:none; border:0; padding:0; cursor
 .hico{width:40px; height:40px; border-radius:var(--r-md); background:var(--accent-tint); display:flex; align-items:center; justify-content:center; font-size:22px; flex:none}
 .prog{display:flex; align-items:center; gap:var(--space-sm); margin-top:var(--space-xs)}
 .prog .bar{flex:1; margin-top:0}
+.total{margin-top:var(--space-xs); font-size:12px; font-weight:700; line-height:1.4; color:var(--stat-ink)}
 .bar{height:10px; border-radius:99px; background:var(--inset); margin-top:6px; overflow:hidden; position:relative}
 .bar i{display:block; height:100%; border-radius:99px; background:var(--accent)}
 .bar.ok i{background:var(--done)}

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Animated, Easing, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { CELEBRATION_COPY } from '@/config/copy';
-import { MILESTONE_POPUP_MS, type StreakCelebration } from '@/hooks/useQuickLog';
+import { MILESTONE_POPUP_MS, type StreakCelebration, type TotalCelebration } from '@/hooks/useQuickLog';
 import { COLUMN_MAX_WIDTH, TYPE } from '@/theme/redesignTokens';
 import { useTheme } from '@/theme/ThemeProvider';
 
@@ -22,12 +22,26 @@ const CONFETTI = [
 
 /**
  * The milestone popup (SPEC §6.2, `ReTodayMilestone`): on day 5, 10, 20, 30, 60 and 100
- * it shows instead of the banner, over a `scrim`, with confetti. The hook closes it
- * after `MILESTONE_POPUP_MS`; the bar at its foot drains over the same time. A tap
+ * it shows instead of the banner, and so does a total milestone (`ReTodayTotal`), over a
+ * `scrim`, with confetti. The hook closes it after `MILESTONE_POPUP_MS`; the bar at its foot drains over the same time. A tap
  * anywhere closes it sooner.
  */
-export function MilestonePopup({ celebration, onDismiss }: { celebration: StreakCelebration; onDismiss: () => void }) {
+export function MilestonePopup({
+  celebration,
+  onDismiss,
+}: {
+  celebration: StreakCelebration | TotalCelebration;
+  onDismiss: () => void;
+}) {
   const { redesign } = useTheme();
+  const total = celebration.kind === 'total' ? celebration : null;
+  const streak = celebration.kind === 'total' ? null : celebration;
+  const ink = total != null ? redesign.statInk : redesign.streakInk;
+  const tint = total != null ? redesign.statTint : redesign.streakTint;
+  const lines =
+    celebration.kind === 'total'
+      ? [celebration.nextLine, celebration.streakLine, celebration.starLine]
+      : [celebration.starLine, celebration.bonusLine, celebration.totalLine];
   // State, not a ref: the value is read while rendering the bar's width.
   const [drain] = useState(() => new Animated.Value(1));
 
@@ -55,28 +69,30 @@ export function MilestonePopup({ celebration, onDismiss }: { celebration: Streak
           accessibilityLiveRegion="polite"
           style={[styles.popup, { backgroundColor: redesign.surface, borderColor: redesign.edge }]}
         >
-          <Text style={styles.fire}>🔥</Text>
-          <Text style={[TYPE.number, { color: redesign.streakInk }]}>{celebration.streak}</Text>
-          <Text style={[TYPE.title, { color: redesign.text }]}>{CELEBRATION_COPY.streakSuffix}</Text>
+          <Text style={styles.fire}>{total != null ? '🏁' : '🔥'}</Text>
+          <Text style={[TYPE.number, { color: ink }]}>{total?.amount ?? streak?.streak}</Text>
+          <Text style={[TYPE.title, { color: redesign.text }]}>
+            {total != null ? CELEBRATION_COPY.totalTitle : CELEBRATION_COPY.streakSuffix}
+          </Text>
           <Text style={[TYPE.body, styles.center, { color: redesign.muted }]}>{celebration.line}</Text>
-          <WeekStrip week={celebration.week} />
-          {[celebration.starLine, celebration.bonusLine].map(
+          {streak != null && <WeekStrip week={streak.week} />}
+          {lines.map(
             (line) =>
               line != null && (
                 <Text
                   key={line}
-                  style={[TYPE.label, styles.line, { backgroundColor: redesign.streakTint, color: redesign.streakInk }]}
+                  style={[TYPE.label, styles.line, { backgroundColor: tint, color: ink }]}
                 >
                   {line}
                 </Text>
               ),
           )}
-          <View style={[styles.drain, { backgroundColor: redesign.streakTint }]}>
+          <View style={[styles.drain, { backgroundColor: tint }]}>
             <Animated.View
               style={[
                 styles.drainFill,
                 {
-                  backgroundColor: redesign.streak,
+                  backgroundColor: total != null ? redesign.statInk : redesign.streak,
                   width: drain.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }),
                 },
               ]}
