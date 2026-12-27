@@ -3,7 +3,7 @@ import type { DiagnosisComponent, DiagnosisFlag, Habit, HabitEntry, Severity } f
 import { COMPONENT_LABELS, SKIP_REASON_LABELS } from '@/config/copy';
 import { TUNING } from '@/config/tuning';
 
-import { type ClassifiedDay, dayStates, isFloorMet } from './classify';
+import { type ClassifiedDay, dayStates, floorOn, isFloorMet } from './classify';
 import { daysBetween, weekdayOf, windowEndingAt } from './dates';
 import { floorCompletionRate } from './rates';
 
@@ -140,7 +140,7 @@ function ruleStagnation(habit: Habit, entries: HabitEntry[], asOfDate: string): 
     const inBlock = days.filter(
       (day) => Math.floor(daysBetween(day.date, asOfDate) / 7) === block,
     );
-    const aboveFloor = inBlock.reduce((total, day) => total + Math.max(0, day.sum - habit.floor), 0);
+    const aboveFloor = inBlock.reduce((total, day) => total + Math.max(0, day.sum - floorOn(habit, day.date)), 0);
     if (aboveFloor > 0 || !inBlock.some((day) => isFloorMet(day.state))) return [];
   }
 

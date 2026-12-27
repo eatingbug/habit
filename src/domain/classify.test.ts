@@ -4,10 +4,12 @@ import {
   classifyDay,
   dayStates,
   effectiveSkipReason,
+  floorOn,
   isDateInScope,
   isFloorMet,
   isMissDay,
   sortDayRows,
+  withFloor,
 } from './classify';
 
 const COUNT: Habit = {
@@ -155,6 +157,30 @@ describe('classifyDay — activity rows classify by the day SUM', () => {
     const paused: Habit = { ...COUNT, pauses: [{ from: '2026-03-01', to: '2026-03-20' }] };
     const day = [activity('2026-03-05', 6)];
     expect(classifyDay(day, paused, '2026-03-05', '2026-03-10')).toBe('done');
+  });
+});
+
+describe('floorOn — raising the floor keeps past days (ADR-0014, #203)', () => {
+  const raised = withFloor(COUNT, 6, '2026-02-10');
+
+  it('judges the days before the raise by the old floor, and the rest by the new one', () => {
+    expect(raised.floor).toBe(6);
+    expect(classifyDay([activity('2026-02-09', 5)], raised, '2026-02-09', '2026-02-20')).toBe('done');
+    expect(classifyDay([activity('2026-02-10', 5)], raised, '2026-02-10', '2026-02-20')).toBe('partial');
+  });
+
+  it('still judges every past day by a floor lowered later', () => {
+    const lowered = withFloor(raised, 2, '2026-02-15');
+    expect(lowered.pastFloors).toEqual(raised.pastFloors);
+    expect(['2026-02-09', '2026-02-12', '2026-02-15'].map((day) => floorOn(lowered, day))).toEqual([2, 2, 2]);
+
+    // Raised again: what the low floor made `done` stays done.
+    const again = withFloor(lowered, 5, '2026-02-20');
+    expect(['2026-02-09', '2026-02-19', '2026-02-20'].map((day) => floorOn(again, day))).toEqual([2, 2, 5]);
+  });
+
+  it('records nothing when the floor stays', () => {
+    expect(withFloor(COUNT, 5, '2026-02-10')).toEqual(COUNT);
   });
 });
 

@@ -9,6 +9,7 @@ import type {
   HabitKind,
   Lifecycle,
   LogType,
+  PastFloor,
   PauseInterval,
   ReflectionAction,
   ReflectionSession,
@@ -73,6 +74,7 @@ export type HabitRow = {
   stat_id: string;
   kind: HabitKind;
   floor: number;
+  past_floors: PastFloor[];
   floor_unit: string;
   target: number | null;
   cue: string | null;
@@ -221,6 +223,7 @@ function toHabitRow(habit: Habit): HabitRow {
     stat_id: habit.statId,
     kind: habit.kind,
     floor: habit.floor,
+    past_floors: habit.pastFloors ?? [],
     floor_unit: habit.floorUnit,
     target: habit.target ?? null,
     cue: habit.cue ?? null,
@@ -236,7 +239,7 @@ function toHabitRow(habit: Habit): HabitRow {
 }
 
 /**
- * `pauses` is the one optional that cannot round-trip through `null`: the column is
+ * `pauses` and `pastFloors` cannot round-trip through `null`: their columns are
  * `not null default '[]'`, so an absent `pauses` is stored as `[]` and would read back
  * as `[]` where `LocalRepository` gives `undefined`. Stripping the empty array back to
  * an absent key is what keeps #51 from changing behaviour when it switches the
@@ -258,6 +261,7 @@ export function fromHabitRow(row: HabitRow): Habit {
     ...present('method', row.method),
     ...present('identity', row.identity),
     ...present('icon', row.icon),
+    ...present('pastFloors', row.past_floors.length === 0 ? null : row.past_floors),
     ...present('pauses', row.pauses.length === 0 ? null : row.pauses),
     // Both columns or neither: `habits_reminder_both_or_neither`.
     ...present(

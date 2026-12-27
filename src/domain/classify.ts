@@ -57,6 +57,25 @@ export function isDateInScope(habit: Habit, date: string): boolean {
 }
 
 /**
+ * The floor a day is judged by (ADR-0014): the lowest of the current floor and every
+ * floor raised since that day. Raising never undoes a past day; lowering still heals it.
+ */
+export function floorOn(habit: Habit, date: string): number {
+  const since = (habit.pastFloors ?? []).filter(({ until }) => compareDates(date, until) < 0);
+  return Math.min(habit.floor, ...since.map(({ floor }) => floor));
+}
+
+/** The habit with a new floor from `today` on. Every raise goes through here (ADR-0014). */
+export function withFloor(habit: Habit, floor: number, today: string): Habit {
+  if (floor <= habit.floor) return { ...habit, floor };
+  return {
+    ...habit,
+    floor,
+    pastFloors: [...(habit.pastFloors ?? []), { until: today, floor: habit.floor }],
+  };
+}
+
+/**
  * The single authoritative classifier (SPEC §4.1). Total: it always returns a
  * `DayState`. `entries` are the rows for one `(habitId, date)`.
  */
@@ -74,7 +93,7 @@ export function classifyDay(
   }
 
   const sum = activity.reduce((total, entry) => total + entry.actual, 0);
-  if (sum < habit.floor) return 'partial';
+  if (sum < floorOn(habit, date)) return 'partial';
 
   // `done` is decided first; `over` is only ever an upgrade of a floor-met day, so a
   // corrupt record can never emit a phantom `over` from below the floor.

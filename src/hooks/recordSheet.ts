@@ -84,7 +84,7 @@ export function recordSheetView({
   eyebrow?: string;
 }): RecordSheetView {
   const isCount = habit.kind === 'count';
-  const { sum } = affordances.progress;
+  const { sum, floor } = affordances.progress;
   return {
     kind: 'record',
     habit,
@@ -100,7 +100,7 @@ export function recordSheetView({
       recordResultLine({
         sum,
         amount,
-        floor: habit.floor,
+        floor,
         target: honouredTarget(habit),
         unit: habit.floorUnit,
         dayWord,

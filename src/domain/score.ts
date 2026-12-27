@@ -1,7 +1,7 @@
 import { TUNING } from '@/config/tuning';
 import type { Habit, HabitEntry } from '@/models';
 
-import { classifyDay, isFloorMet, sortDayRows } from './classify';
+import { classifyDay, floorOn, isFloorMet, sortDayRows } from './classify';
 import { atRiskToday, computeStreak, floorRuns, historyDays } from './streak';
 
 /**
@@ -90,7 +90,7 @@ export function computeXP(entries: HabitEntry[], habit: Habit): number {
 
   xp += days.filter((day) => day.state === 'over').length * TUNING.xpBonusTargetExceed;
   for (const day of floorMet) {
-    xp += (day.sum - habit.floor) * TUNING.xpPerAboveFloorUnit;
+    xp += (day.sum - floorOn(habit, day.date)) * TUNING.xpPerAboveFloorUnit;
   }
 
   const longest = floorRuns(days).reduce((a, b) => Math.max(a, b), 0);

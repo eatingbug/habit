@@ -2,6 +2,7 @@ import { TUNING } from '@/config/tuning';
 import type { Habit, HabitEntry, SkipReason } from '@/models';
 
 import { addDays } from './dates';
+import { withFloor } from './classify';
 import {
   attributeDayXP,
   computeStatLevel,
@@ -100,6 +101,12 @@ describe('computeXP — count habits score day sums (§4.2)', () => {
     expect(computeXP(entries, COUNT)).toBe(
       7 * TUNING.xpPerFloorCompletion + TUNING.xpStreakBonus[7],
     );
+  });
+
+  it('keeps the XP of the days before a raised floor (ADR-0014)', () => {
+    const entries = doneRun(7, 6);
+    const raised = withFloor(COUNT, 7, d(7));
+    expect(computeXP(entries, raised)).toBe(computeXP(entries, COUNT));
   });
 
   it('gives a partial day no floor XP and no intensity', () => {

@@ -34,7 +34,7 @@ import {
 import { TUNING } from '@/config/tuning';
 import { useRepository } from '@/context/RepositoryContext';
 import { isBackfillableDate, isBackfilledRow } from '@/domain/backfill';
-import { dayStates, isFloorMet, type ClassifiedDay } from '@/domain/classify';
+import { dayStates, isFloorMet, type ClassifiedDay, withFloor } from '@/domain/classify';
 import { addDays, compareDates, dateOf, daysBetween, weekdayOf, windowEndingAt } from '@/domain/dates';
 import { deleteOutcome, type DeleteOutcome } from '@/domain/deleteEffect';
 import { heatCells } from '@/domain/heatLevel';
@@ -948,12 +948,11 @@ export function useHabitDetail(
     if (Object.keys(errors).length > 0) return errors;
 
     await repository.upsertHabit({
-      ...habit,
+      ...withFloor(habit, floor, today),
       cue: patchedText(habit.cue, patch.cue),
       method: patchedText(habit.method, patch.method),
       identity: patchedText(habit.identity, patch.identity),
       reminder: patch.reminder === undefined ? habit.reminder : (patch.reminder ?? undefined),
-      floor,
       floorUnit,
       target,
     });

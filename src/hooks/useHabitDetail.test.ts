@@ -1153,17 +1153,20 @@ describe('useHabitDetail — the design box (D13, AC 8)', () => {
     expect(result.current.design?.target).toBeUndefined();
   });
 
-  it('raises the floor, which reclassifies the days already recorded (ADR-0001)', async () => {
+  it('raises the floor from today on, and past days keep their state and streak (ADR-0014)', async () => {
     const past = addDays(TODAY, -1);
     const result = await detail(await seed(habit(), [activity(past, 6)]));
 
     expect(dayOf(result.current, past).state).toBe('done');
 
+    const pills = result.current.pills;
+
     await act(async () => {
       await result.current.saveDesign({ floor: 10, target: 20 });
     });
 
-    expect(dayOf(result.current, past).state).toBe('partial');
+    expect(dayOf(result.current, past).state).toBe('done');
+    expect(result.current.pills).toEqual(pills);
   });
 });
 describe('useHabitDetail — the design card (§6.5 Design card)', () => {
