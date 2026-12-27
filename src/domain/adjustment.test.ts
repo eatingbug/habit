@@ -1,6 +1,6 @@
 import type { Habit, HabitEntry, SkipReason } from '@/models';
 
-import { adjustmentFor, nextAdjustment } from './adjustment';
+import { adjustmentFor, nextAdjustment, raiseFor } from './adjustment';
 import { addDays } from './dates';
 
 const TODAY = '2026-03-20';
@@ -100,5 +100,53 @@ describe('nextAdjustment', () => {
 
   it('offers nothing more on a day that holds an answer', () => {
     expect(nextAdjustment(both, [{ habitId: 'h1', date: TODAY }], TODAY, true)).toBeNull();
+  });
+});
+
+describe('raiseFor (#205)', () => {
+  /** `days` days in a row through yesterday. */
+  const run = (days: number, actual: number) => Array.from({ length: days }, (_, i) => row(i + 1, actual));
+
+  it.each([
+    [1, 2],
+    [3, 4],
+    [5, 6],
+    [10, 12],
+    [20, 24],
+  ])('raises a floor of %d to %d', (floor, raised) => {
+    expect(raiseFor({ ...HABIT, floor }, run(7, floor), TODAY)).toMatchObject({ kind: 'raise', floor: raised });
+  });
+
+  it('waits for seven days in a row at the floor of today', () => {
+    expect(raiseFor(HABIT, run(6, 10), TODAY)).toBeNull();
+    expect(raiseFor(HABIT, [...run(6, 10), row(7, 9)], TODAY)).toBeNull();
+    // Met by the floor of their day, but below the one just raised.
+    const raised = { ...HABIT, pastFloors: [{ until: TODAY, floor: 8 }] };
+    expect(raiseFor(raised, run(7, 8), TODAY)).toBeNull();
+  });
+
+  it('is withdrawn by a record today, and never reaches the target', () => {
+    expect(raiseFor(HABIT, [...run(7, 10), row(0, 3)], TODAY)).toBeNull();
+    expect(raiseFor({ ...HABIT, target: 12 }, run(7, 10), TODAY)).toBeNull();
+    expect(raiseFor({ ...HABIT, target: 13 }, run(7, 10), TODAY)).toMatchObject({ floor: 12 });
+  });
+
+  it('is for a count habit in progress', () => {
+    expect(raiseFor(YES_NO, run(7, 1), TODAY)).toBeNull();
+    expect(raiseFor({ ...HABIT, lifecycle: 'paused' }, run(7, 10), TODAY)).toBeNull();
+    expect(raiseFor({ ...HABIT, lifecycle: 'established' }, run(7, 10), TODAY)).not.toBeNull();
+  });
+
+  it('comes after any missed habit, and rests 28 days once declined', () => {
+    const steady = { habit: HABIT, entries: run(7, 10) };
+    const missed = { habit: { ...HABIT, id: 'h2' }, entries: TWO_BLANK };
+    expect(nextAdjustment([steady, missed], [], TODAY, true)).toMatchObject({ kind: 'shrink', habit: { id: 'h2' } });
+
+    const on = (daysAgo: number, declinedRaise: boolean) => [
+      { habitId: 'h1', date: addDays(TODAY, -daysAgo), declinedRaise },
+    ];
+    expect(nextAdjustment([steady], on(7, false), TODAY, true)?.kind).toBe('raise');
+    expect(nextAdjustment([steady], on(27, true), TODAY, true)).toBeNull();
+    expect(nextAdjustment([steady], on(28, true), TODAY, true)?.kind).toBe('raise');
   });
 });

@@ -8,22 +8,23 @@ import { atRiskToday, consecutiveMissCount } from './streak';
 
 /**
  * The adjustment Today offers on its own (SPEC §4.9, ADR-0013). An offer, not a
- * diagnosis: `missed` still names no component (ADR-0002).
+ * diagnosis: `missed` still names no component (ADR-0002). `misses` counts the
+ * consecutive misses through yesterday.
  */
-export type Adjustment = {
-  habit: Habit;
-  /** Consecutive misses through yesterday. */
-  misses: number;
-} & (
-  | { kind: 'shrink'; floor: number }
+export type Adjustment = { habit: Habit } & (
+  | { kind: 'shrink'; misses: number; floor: number }
   /** `forgot`: 깜빡함 is why the reminder is offered, not just that nothing can shrink. */
-  | { kind: 'reminder'; forgot: boolean }
+  | { kind: 'reminder'; misses: number; forgot: boolean }
+  /** After `raiseAfterDays` days in a row at the floor (#205). */
+  | { kind: 'raise'; floor: number }
 );
 
 /** One committed reflection session, on the user's local day. */
 export interface Answered {
   habitId: string;
   date: string;
+  /** The answer was 그대로 to a raise. */
+  declinedRaise?: boolean;
 }
 
 /** Is 깜빡함 the most frequent reason, and frequent enough for diagnosis rule 5? */
@@ -73,8 +74,27 @@ export function adjustmentFor(
 }
 
 /**
- * The one adjustment to show, first in card order. None on a day that already holds an
- * answer, and none for a habit answered within `quietDays`.
+ * The raise to offer for one habit, or `null`: a count habit in progress, nothing recorded
+ * today, and every one of the last `raiseAfterDays` days at today's floor or above. The
+ * raised floor stays below a target (§3.2).
+ */
+export function raiseFor(habit: Habit, entries: HabitEntry[], today: string): Adjustment | null {
+  if (habit.kind !== 'count' || !['forming', 'established'].includes(habit.lifecycle)) return null;
+  if (entries.some((entry) => entry.date === today)) return null;
+  const { raiseAfterDays, raiseShare } = TUNING.adjustment;
+  const dates = windowEndingAt(addDays(today, -1), raiseAfterDays);
+  const met = dayStates(habit, entries, dates[0], dates[dates.length - 1], today).filter(
+    ({ sum }) => sum >= habit.floor,
+  );
+  if (met.length < raiseAfterDays) return null;
+  const floor = habit.floor + Math.max(1, Math.round(habit.floor * raiseShare));
+  return habit.target != null && floor >= habit.target ? null : { habit, kind: 'raise', floor };
+}
+
+/**
+ * The one adjustment to show, first in card order; a raise only when no habit was missed.
+ * None on a day that already holds an answer, and none for a habit answered within
+ * `quietDays`, or within `raiseQuietDays` for a raise after a declined one.
  */
 export function nextAdjustment(
   habits: HabitWithEntries[],
@@ -87,6 +107,13 @@ export function nextAdjustment(
     if (isQuiet(habit.id, answered, today)) continue;
     const adjustment = adjustmentFor(habit, entries, today, canRemind);
     if (adjustment != null) return adjustment;
+  }
+  const since = addDays(today, -TUNING.adjustment.raiseQuietDays);
+  const declined = answered.filter(({ date, declinedRaise }) => declinedRaise && compareDates(date, since) > 0);
+  for (const { habit, entries } of habits) {
+    if (isQuiet(habit.id, answered, today) || declined.some(({ habitId }) => habitId === habit.id)) continue;
+    const raise = raiseFor(habit, entries, today);
+    if (raise != null) return raise;
   }
   return null;
 }

@@ -56,6 +56,12 @@ export const TUNING = {
     floorDivisor: 3,
     /** An answered habit is left alone for this many days. */
     quietDays: 7,
+    /** A raise follows this many days in a row at the floor or above (#205). */
+    raiseAfterDays: 7,
+    /** A raise adds this share of the floor, rounded, at least 1. */
+    raiseShare: 0.2,
+    /** A habit whose raise was turned down is not offered another for this many days. */
+    raiseQuietDays: 28,
   },
 
   // §4.10 — The comeback card on Today (#201).

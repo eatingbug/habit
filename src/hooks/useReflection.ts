@@ -419,6 +419,8 @@ function applied(
       return { next: pauseHabit(habit, today) };
     case 'archive':
       return { next: archiveHabit(habit, today) };
+    // Offered by Today's card only (§4.9), never in this list.
+    case 'raise_floor':
     case 'keep':
       return { next: habit };
   }

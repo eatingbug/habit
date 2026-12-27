@@ -2248,6 +2248,53 @@ describe('the adjustment card (#198)', () => {
   });
 });
 
+describe('the raise on the adjustment card (#205)', () => {
+  /** A floor of 3 met on each of the last nine days. */
+  async function steady() {
+    const repository = new LocalRepository(
+      await seed([habit({ name: '독서', icon: '📖', floor: 3, floorUnit: '쪽', target: undefined, createdAt: `${addDays(TODAY, -10)}T09:00:00.000Z` })]),
+    );
+    for (let ago = 1; ago <= 9; ago += 1) {
+      const date = addDays(TODAY, -ago);
+      await repository.upsertEntry({ id: `e${ago}`, habitId: 'h1', date, timestamp: `${date}T09:00:00.000Z`, actual: 3 });
+    }
+    return repository;
+  }
+
+  it('raises the floor from today on, and the past days stay done', async () => {
+    const repository = await steady();
+    const result = await todayScreen(repository);
+    expect(result.current.adjustment).toEqual({
+      title: '📖 독서 · 9일 연속 했어요',
+      body: '오늘부터 3쪽 대신 4쪽 할까요?',
+      acceptLabel: '4쪽 하기',
+      canFillYesterday: false,
+      busy: false,
+    });
+
+    await act(async () => void (await result.current.acceptAdjustment()));
+    await waitFor(() => expect(rowOf(result.current, 'h1').statusLine).toBe('0 / 4쪽'));
+
+    expect(result.current.adjustment).toBeNull();
+    expect(result.current.yesterdayBanner).toBeNull();
+    expect(await repository.getHabit('h1')).toMatchObject({ floor: 4, pastFloors: [{ until: TODAY, floor: 3 }] });
+    const [session] = await repository.getReflectionSessions('h1');
+    expect(session).toMatchObject({ suggestedAction: 'raise_floor', chosenAction: 'raise_floor', flags: [] });
+  });
+
+  it('keeps the floor on 그대로', async () => {
+    const repository = await steady();
+    const result = await todayScreen(repository);
+
+    await act(async () => result.current.keepDesign());
+
+    expect(result.current.adjustment).toBeNull();
+    expect((await repository.getHabit('h1'))?.floor).toBe(3);
+    const [session] = await repository.getReflectionSessions('h1');
+    expect(session).toMatchObject({ suggestedAction: 'raise_floor', chosenAction: 'keep' });
+  });
+});
+
 describe('the comeback card (#201)', () => {
   /** Two habits, last recorded four days ago. */
   async function away(over: Partial<Habit> = {}) {
