@@ -2247,3 +2247,107 @@ describe('the adjustment card (#198)', () => {
     expect(result.current.rows).toHaveLength(1);
   });
 });
+
+describe('the comeback card (#201)', () => {
+  /** Two habits, last recorded four days ago. */
+  async function away(over: Partial<Habit> = {}) {
+    const born = { createdAt: `${addDays(TODAY, -10)}T09:00:00.000Z` };
+    const repository = new LocalRepository(
+      await seed([
+        habit({ name: '독서', icon: '📖', floor: 10, floorUnit: '쪽', target: undefined, ...born, ...over }),
+        binary(born),
+      ]),
+    );
+    const date = addDays(TODAY, -4);
+    for (const [habitId, actual] of [['h1', 40], ['b1', 1]] as const) {
+      await repository.upsertEntry({ id: `e-${habitId}`, habitId, date, timestamp: `${date}T09:00:00.000Z`, actual });
+    }
+    return repository;
+  }
+
+  it('offers one habit with a smaller floor, and nothing about the blank days', async () => {
+    const result = await todayScreen(await away());
+
+    expect(result.current.comeback).toMatchObject({
+      keptLine: '그동안 쌓은 기록은 그대로 있어요\n독서 40쪽, 명상 1일',
+      row: { habit: { id: 'h1' }, statusLine: '0 / 3쪽' },
+      ownFloor: '10쪽',
+      restLabel: '나머지 습관 1개',
+    });
+    expect(result.current.comeback?.rest.map((row) => row.habit.id)).toEqual(['b1']);
+    expect(result.current.adjustment).toBeNull();
+    expect(result.current.yesterdayBanner).toBeNull();
+  });
+
+  it('offers the next habit on 다른 습관으로 바꾸기, and comes round', async () => {
+    const result = await todayScreen(await away());
+
+    act(() => result.current.swapComeback());
+    expect(result.current.comeback).toMatchObject({ row: { habit: { id: 'b1' } }, ownFloor: null });
+    act(() => result.current.swapComeback());
+    expect(result.current.comeback?.row.habit.id).toBe('h1');
+  });
+
+  it('keeps the smaller floor when less than the own floor is recorded', async () => {
+    const repository = await away();
+    const result = await todayScreen(repository);
+
+    act(() => result.current.openComeback());
+    expect(result.current.sheet).toMatchObject({ kind: 'record', defaultAmount: 3 });
+    await act(async () => result.current.recordFromSheet(3));
+    await waitFor(() => expect(result.current.comeback).toBeNull());
+
+    expect((await repository.getHabit('h1'))?.floor).toBe(3);
+    expect(dayOf(result.current, 'h1')?.state).toBe('done');
+    const sessions = await repository.getReflectionSessions('h1');
+    expect(sessions).toHaveLength(1);
+    expect(sessions[0]).toMatchObject({
+      chosenAction: 'lower_floor',
+      designBefore: { floor: 10 },
+      designAfter: { floor: 3 },
+    });
+    // The rest of the day stays quiet.
+    expect(result.current.adjustment).toBeNull();
+    expect(result.current.yesterdayBanner).toBeNull();
+
+    // Undone: the card is back, and does not shrink the floor a second time.
+    await act(async () => result.current.undoLast());
+    await waitFor(() => expect(result.current.comeback).not.toBeNull());
+    expect(result.current.comeback).toMatchObject({ row: { statusLine: '0 / 3쪽' }, ownFloor: null });
+  });
+
+  it('leaves the design alone when the own floor is recorded', async () => {
+    const repository = await away();
+    const result = await todayScreen(repository);
+
+    act(() => result.current.openComeback());
+    await act(async () => result.current.recordFromSheet(12));
+    await waitFor(() => expect(result.current.comeback).toBeNull());
+
+    expect((await repository.getHabit('h1'))?.floor).toBe(10);
+    expect(await repository.getReflectionSessions('h1')).toEqual([]);
+  });
+
+  it('writes one session and one row when a failed record is tried again', async () => {
+    const repository = await away();
+    const result = await todayScreen(repository);
+    jest.spyOn(repository, 'upsertEntry').mockRejectedValueOnce(new Error('offline'));
+
+    act(() => result.current.openComeback());
+    await act(async () => {
+      await expect(result.current.recordFromSheet(3)).rejects.toThrow('offline');
+    });
+    expect(result.current.sheet?.kind).toBe('record');
+    await act(async () => result.current.recordFromSheet(3));
+
+    expect(await repository.getReflectionSessions('h1')).toHaveLength(1);
+    expect(await repository.getEntries('h1', TODAY, TODAY)).toHaveLength(1);
+  });
+
+  it('goes once another habit is recorded', async () => {
+    const result = await todayScreen(await away());
+    await log(result, 'b1', 1);
+    await waitFor(() => expect(result.current.comeback).toBeNull());
+    expect(result.current.rows).toHaveLength(2);
+  });
+});

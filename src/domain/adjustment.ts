@@ -38,6 +38,19 @@ function forgetsOften(habit: Habit, entries: HabitEntry[], today: string): boole
   );
 }
 
+/** The floor to offer in place of a habit's own, or `null` when there is nothing to shrink. */
+export function smallerFloor(habit: Habit): number | null {
+  return habit.kind === 'count' && habit.floor > 1
+    ? Math.max(1, Math.round(habit.floor / TUNING.adjustment.floorDivisor))
+    : null;
+}
+
+/** Was the habit answered within `quietDays`? */
+export function isQuiet(habitId: string, answered: Answered[], today: string): boolean {
+  const since = addDays(today, -TUNING.adjustment.quietDays);
+  return answered.some((answer) => answer.habitId === habitId && compareDates(answer.date, since) > 0);
+}
+
 /** What to offer for one habit, or `null`. `canRemind`: this browser can turn a reminder on. */
 export function adjustmentFor(
   habit: Habit,
@@ -54,10 +67,8 @@ export function adjustmentFor(
   const offerReminder = canRemind && habit.reminder == null;
   const forgot = forgetsOften(habit, entries, today);
   if (offerReminder && forgot) return { habit, misses, kind: 'reminder', forgot };
-  if (habit.kind === 'count' && habit.floor > 1) {
-    const floor = Math.max(1, Math.round(habit.floor / TUNING.adjustment.floorDivisor));
-    return { habit, misses, kind: 'shrink', floor };
-  }
+  const floor = smallerFloor(habit);
+  if (floor != null) return { habit, misses, kind: 'shrink', floor };
   return offerReminder ? { habit, misses, kind: 'reminder', forgot } : null;
 }
 
@@ -72,12 +83,9 @@ export function nextAdjustment(
   canRemind: boolean,
 ): Adjustment | null {
   if (answered.some(({ date }) => date === today)) return null;
-  const quietSince = addDays(today, -TUNING.adjustment.quietDays);
   for (const { habit, entries } of habits) {
-    const quiet = answered.some(
-      ({ habitId, date }) => habitId === habit.id && compareDates(date, quietSince) > 0,
-    );
-    const adjustment = quiet ? null : adjustmentFor(habit, entries, today, canRemind);
+    if (isQuiet(habit.id, answered, today)) continue;
+    const adjustment = adjustmentFor(habit, entries, today, canRemind);
     if (adjustment != null) return adjustment;
   }
   return null;

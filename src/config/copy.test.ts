@@ -1,6 +1,7 @@
 import type { Habit, LogType, SkipReason } from '@/models';
 
 import {
+  adjustmentTitle,
   BEST_RECORD_GLYPH,
   CELEBRATION_COPY,
   CONFIG_MISSING_NOTE,
@@ -570,6 +571,12 @@ describe('오늘 화면 문구 (§6.2)', () => {
       record: '기록하기',
       skipHint: '이유를 누르면 바로 기록돼요.',
     });
+  });
+
+  it('조정 제안 제목은 일주일부터 날수를 세지 않는다 (#201)', () => {
+    expect(adjustmentTitle('📖', '독서', 2)).toBe('📖 독서 · 이틀 비었어요');
+    expect(adjustmentTitle('📖', '독서', 6)).toBe('📖 독서 · 6일 비었어요');
+    expect(adjustmentTitle('📖', '독서', 60)).toBe('📖 독서 · 한동안 비었어요');
   });
 
   it('개수 칩은 한 습관과 전체의 수다', () => {

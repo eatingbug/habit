@@ -367,6 +367,24 @@
       "title": "오늘 · 조정 제안 · 다크"
     },
     {
+      "file": "ReTodayComeback.dc.html",
+      "page": "page-3",
+      "x": 5400,
+      "y": 5920,
+      "w": 390,
+      "h": 940,
+      "title": "오늘 · 돌아온 날 · 라이트"
+    },
+    {
+      "file": "ReTodayComeback.dark.dc.html",
+      "page": "page-3",
+      "x": 5820,
+      "y": 5920,
+      "w": 390,
+      "h": 940,
+      "title": "오늘 · 돌아온 날 · 다크"
+    },
+    {
       "file": "ReSettings.dc.html",
       "page": "page-3",
       "x": 1800,

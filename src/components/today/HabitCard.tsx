@@ -10,6 +10,8 @@ export interface HabitCardProps {
   row: TodayHabitRow;
   /** The first line of the list has no rule above it. */
   first: boolean;
+  /** The habit's own floor, struck through beside the smaller one offered (#201). */
+  ownFloor?: string | null;
   /** The card itself: Habit Detail. */
   onOpen: () => void;
   /** `+` or ✓ — opens the record sheet. */
@@ -29,7 +31,7 @@ export interface HabitCardProps {
  * distance to the next milestone, and the round button. Every word and the ring's ratio
  * are the hook's.
  */
-export function HabitCard({ row, first, onOpen, onPress, accessibilityLabel, order }: HabitCardProps) {
+export function HabitCard({ row, first, ownFloor, onOpen, onPress, accessibilityLabel, order }: HabitCardProps) {
   const { redesign } = useTheme();
 
   return (
@@ -53,6 +55,9 @@ export function HabitCard({ row, first, onOpen, onPress, accessibilityLabel, ord
         </View>
         <View style={[styles.words, styles.wrap]}>
           <Text style={[TYPE.bodyStrong, styles.number, { color: redesign.text }]}>{row.statusLine}</Text>
+          {ownFloor != null && (
+            <Text style={[TYPE.label, styles.number, styles.struck, { color: redesign.muted }]}>{ownFloor}</Text>
+          )}
           <Text style={[TYPE.label, styles.number, { color: redesign.statInk }]}>{row.milestoneLine}</Text>
         </View>
       </View>
@@ -143,6 +148,7 @@ const styles = StyleSheet.create({
   // The name takes the width it needs; the 언제 value gets what is left.
   name: { flexShrink: 1 },
   cue: { flex: 1, minWidth: 0 },
+  struck: { textDecorationLine: 'line-through' },
   number: { fontVariant: ['tabular-nums'] },
   // `.act` — a 44px circle; ✓ at 22/800.
   action: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
