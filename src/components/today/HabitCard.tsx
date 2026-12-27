@@ -24,7 +24,7 @@ export interface HabitCardProps {
 /**
  * A Today habit card (SPEC §6.2 Habit card, `ReToday`'s `.card.habit`): the icon on the
  * `accent` tint, the name with its status words, the separate 언제 and 어떻게 lines, the progress line
- * with its bar on one row, and the round button. Every word and the bar's ratio are the
+ * with its bar on one row, the total line, and the round button. Every word and the bar's ratio are the
  * hook's. Compact by ADR-0008: icon 40, button 44, padding 12.
  */
 export function HabitCard({ row, onOpen, onPress, accessibilityLabel, order }: HabitCardProps) {
@@ -64,6 +64,7 @@ export function HabitCard({ row, onOpen, onPress, accessibilityLabel, order }: H
             )}
           </View>
         )}
+        <Text style={[TYPE.label, styles.total, { color: redesign.statInk }]}>{row.totalLine}</Text>
       </View>
       {order != null ? (
         <View style={styles.moves}>
@@ -122,6 +123,7 @@ const styles = StyleSheet.create({
   progress: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: SPACE.sm, marginTop: SPACE.xs },
   progressText: { fontVariant: ['tabular-nums'] },
   bar: { flex: 1, minWidth: 48, marginTop: 0 },
+  total: { fontVariant: ['tabular-nums'], marginTop: SPACE.xs },
   // `.act` — a 44px circle; ✓ at 22/800.
   action: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   check: { color: '#fff', fontSize: 22, fontWeight: '800', lineHeight: 26 },

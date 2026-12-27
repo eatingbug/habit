@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   cardBadge,
   cardProgressLine,
+  cardTotalLine,
   countChipLabel,
   cueLine,
   methodLine,
@@ -33,6 +34,7 @@ import { addDays, compareDates, dateOf, weekdayOf } from '@/domain/dates';
 import { deleteOutcome, type DeleteOutcome } from '@/domain/deleteEffect';
 import { sortByDomainOrder } from '@/domain/feed';
 import type { HabitWithEntries } from '@/domain/score';
+import { habitTotal, nextTotalMilestone } from '@/domain/totalMilestone';
 import {
   localClock,
   localNoonOn,
@@ -61,7 +63,7 @@ import {
   useQuickLog,
   type LogAffordances,
   type QuickLogToast,
-  type StreakCelebration,
+  type Celebration,
 } from './useQuickLog';
 
 /**
@@ -115,6 +117,8 @@ export interface TodayHabitRow extends LogAffordances {
    * on a yes/no habit, which has no bar.
    */
   progressRatio: number | null;
+  /** "🏁 지금까지 780쪽 · 800쪽까지 20쪽": the total through today (§4.8), whatever `date` is. */
+  totalLine: string;
   /** The floor is met today: ✓ button, `done` border and bar (§6.0 Visual rules). */
   floorMet: boolean;
   /** False only on a yes/no habit already done today: its ✓ button is disabled (§6.2). */
@@ -470,8 +474,8 @@ export interface TodayView {
   submitFreeFromSheet(draft: FreeDraft): Promise<void>;
   /** 삭제 on a free log's edit sheet: immediate, then close. */
   removeFreeFromSheet(): Promise<void>;
-  /** The streak banner or milestone popup (§6.2) — see `StreakCelebration`. */
-  celebration: StreakCelebration | null;
+  /** The streak banner, or a streak or total milestone popup (§6.2). */
+  celebration: Celebration | null;
   dismissCelebration(): void;
   loading: boolean;
   /**
@@ -587,13 +591,19 @@ export interface TodayView {
  * (`progress.sum`), and the floor-met test is `isFloorMet`, so the card cannot disagree
  * with the count chip.
  */
-function cardOf(habit: Habit, day: ClassifiedDay | undefined, affordances: LogAffordances) {
+function cardOf(
+  habit: Habit,
+  day: ClassifiedDay | undefined,
+  affordances: LogAffordances,
+  history: HabitEntry[],
+) {
   const floorMet = isFloorMet(day?.state);
   const { sum, floor } = affordances.progress;
   const isCount = habit.kind === 'count';
   const target = floorMet ? honouredTarget(habit) : undefined;
   const goal = target ?? floor;
   const cue = habit.cue?.trim();
+  const { total } = habitTotal(habit, history);
 
   return {
     icon: habitIcon(habit),
@@ -611,6 +621,7 @@ function cardOf(habit: Habit, day: ClassifiedDay | undefined, affordances: LogAf
         ? null
         : DAY_STATE_WORDS.pending,
     progressRatio: isCount ? Math.min(1, goal > 0 ? sum / goal : 0) : null,
+    totalLine: cardTotalLine(habit, total, nextTotalMilestone(total, habit.floor)),
     floorMet,
     canLog: isCount || !floorMet,
   };
@@ -694,9 +705,9 @@ function snapshotOf(
     // Its rows still read into the feed: a record is a record wherever it was made.
     rows: perHabit
       .filter(({ habit }) => habit.lifecycle !== 'paused')
-      .map(({ habit, day }) => {
+      .map(({ habit, day, history }) => {
         const affordances = logAffordances(habit, day);
-        return { habit, day, ...affordances, ...cardOf(habit, day, affordances) };
+        return { habit, day, ...affordances, ...cardOf(habit, day, affordances, history) };
       }),
     // One sort over the habit rows **and** the free logs together, so the feed is
     // the domain's total order across both kinds (§6.2) — not a per-habit

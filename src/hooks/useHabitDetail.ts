@@ -48,7 +48,7 @@ import type { Palette } from '@/theme/redesignTokens';
 
 import { useFailure, type Failure } from './failure';
 import { useHistory } from './history';
-import { logAffordances, useQuickLog, type QuickLogToast, type StreakCelebration } from './useQuickLog';
+import { logAffordances, useQuickLog, type QuickLogToast, type Celebration } from './useQuickLog';
 import {
   draftedEntry,
   labelOf,
@@ -458,7 +458,7 @@ export interface HabitDetailView {
   saveDesign(patch: DesignPatch): Promise<DesignErrors | null>;
   toast: QuickLogToast | null;
   undoLast(): Promise<void>;
-  celebration: StreakCelebration | null;
+  celebration: Celebration | null;
   dismissCelebration(): void;
   /** Re-read, e.g. on returning from Reflection. */
   reload(): void;

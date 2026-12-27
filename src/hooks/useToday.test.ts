@@ -1480,6 +1480,7 @@ describe('useToday', () => {
 
       await settle(() => expect(rowOf(result.current, 'h1').badge).toBe('★ 목표까지 했어요'));
       expect(rowOf(result.current, 'h1').progressLine).toBe('8reps · 목표 8reps');
+      expect(rowOf(result.current, 'h1').totalLine).toBe('🏁 지금까지 8reps · 15reps까지 7reps');
     });
 
     it('reads 아직이에요 with no bar on a yes/no habit, and disables it once done', async () => {

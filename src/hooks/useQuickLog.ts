@@ -6,8 +6,13 @@ import {
   habitIcon,
   milestoneBonusLine,
   monthDayLabel,
+  nextTotalLine,
   skipToastLines,
   starLine,
+  streakLine,
+  streakPopupTotalLine,
+  totalAmount,
+  totalCelebrationLine,
   undoToastLines,
   UNDO_TOAST_COPY,
   WEEKDAY_LABELS,
@@ -25,6 +30,7 @@ import {
   milestoneBonusXP,
   type HabitWithEntries,
 } from '@/domain/score';
+import { habitTotal, nextTotalMilestone, reachedTotalMilestone } from '@/domain/totalMilestone';
 import { localNoonOn, newId } from '@/lib/device';
 import type { Habit, HabitEntry, SkipReason } from '@/models';
 
@@ -124,9 +130,32 @@ export interface StreakCelebration {
   starLine?: string;
   /** The popup's bonus 별 line, only when that day earns the bonus. */
   bonusLine?: string;
+  /** "🏁 지금까지 800쪽 · 다음은 900쪽" when the same log reached a total milestone (popup only). */
+  totalLine?: string;
   /** Sunday to Saturday of the week holding today. */
   week: CelebrationDay[];
 }
+
+/**
+ * The total milestone popup (SPEC §6.2 Total milestone, #196). It takes the place of a
+ * streak banner raised by the same log and carries that banner's words as lines. A streak
+ * milestone popup keeps its place and carries the total as a line instead.
+ */
+export interface TotalCelebration {
+  entryId: string;
+  kind: 'total';
+  /** "800쪽". */
+  amount: string;
+  /** "📖 독서 · 47일 동안 모은 양이에요". */
+  line: string;
+  /** "다음은 900쪽". */
+  nextLine: string;
+  /** "🔥 3일 연속" when the same log raised the streak. */
+  streakLine?: string;
+  starLine?: string;
+}
+
+export type Celebration = StreakCelebration | TotalCelebration;
 
 /** The milestone popup closes by itself after 3 seconds (§6.2). */
 export const MILESTONE_POPUP_MS = 3_000;
@@ -217,11 +246,11 @@ export interface QuickLog {
   /** Retire the toast without touching the row. The auto-dismiss timer's own path. */
   dismissToast(): void;
   /**
-   * The live streak celebration, or `null` (§6.2). Replaced by the next one at once,
+   * The live celebration, or `null` (§6.2). Replaced by the next one at once,
    * with no queue. A popup closes after `MILESTONE_POPUP_MS`; a banner after
    * `TUNING.undoToastMs`, together with the toast beside it.
    */
-  celebration: StreakCelebration | null;
+  celebration: Celebration | null;
   dismissCelebration(): void;
 }
 
@@ -335,7 +364,7 @@ export function useQuickLog({
   const repository = useRepository();
   const { failure, attempt } = useFailure();
   const [toast, setToast] = useState<QuickLogToast | null>(null);
-  const [celebration, setCelebration] = useState<StreakCelebration | null>(null);
+  const [celebration, setCelebration] = useState<Celebration | null>(null);
   /**
    * `habitId:date` pairs already celebrated (§6.2: "One habit and one date celebrate
    * once. Deleting and re-adding a record does not celebrate again."). Held for the
@@ -435,7 +464,7 @@ export function useQuickLog({
 
     const timer = setTimeout(
       dismissCelebration,
-      liveCelebrationKind === 'milestone' ? MILESTONE_POPUP_MS : TUNING.undoToastMs,
+      liveCelebrationKind === 'banner' ? TUNING.undoToastMs : MILESTONE_POPUP_MS,
     );
     return () => clearTimeout(timer);
   }, [liveCelebrationId, liveCelebrationKind]);
@@ -490,6 +519,38 @@ export function useQuickLog({
         const date = addDays(weekStart, index);
         return { label, done: isFloorMet(states.get(date)), today: date === today };
       }),
+    };
+  }
+
+  /**
+   * `streak` joined with the total milestone this log reached, so one log opens one thing.
+   * A milestone is celebrated once per session, like a streak day.
+   */
+  function withTotal(
+    habit: Habit,
+    entryId: string,
+    before: HabitEntry[],
+    after: HabitEntry[],
+    streak: StreakCelebration | null,
+  ): Celebration | null {
+    const { total, days } = habitTotal(habit, after);
+    const reached = reachedTotalMilestone(habitTotal(habit, before).total, total, habit.floor);
+    const key = `${habit.id}:total:${reached}`;
+    if (reached == null || celebrated.current.has(key)) return streak;
+    celebrated.current.add(key);
+
+    const next = nextTotalMilestone(total, habit.floor);
+    if (streak?.kind === 'milestone') {
+      return { ...streak, totalLine: streakPopupTotalLine(habit, reached, next) };
+    }
+    return {
+      entryId,
+      kind: 'total',
+      amount: totalAmount(habit, reached),
+      line: totalCelebrationLine(habit, days),
+      nextLine: nextTotalLine(habit, next),
+      streakLine: streak == null ? undefined : streakLine(streak.streak),
+      starLine: streak?.starLine,
     };
   }
 
@@ -568,10 +629,9 @@ export function useQuickLog({
     const raised = alreadyCelebrated
       ? null
       : celebrationFor(habit, entryId, day, before, after, effect);
-    if (raised != null) {
-      celebrated.current.add(key);
-      setCelebration(raised);
-    }
+    if (raised != null) celebrated.current.add(key);
+    const shown = withTotal(habit, entryId, before, after, raised);
+    if (shown != null) setCelebration(shown);
     // The domain's sum for the day, never a second reduce of our own (C7a).
     const sumOnDay = dayStates(habit, after, day, day, today)[0]?.sum ?? 0;
 
