@@ -142,6 +142,7 @@ export interface DiagnosisFlag {
 export type ReflectionAction =
   | 'adjust_cue'
   | 'lower_floor'
+  | 'raise_floor'
   | 'raise_target'
   | 'fill_cue'
   | 'fill_identity'

@@ -312,7 +312,7 @@ interface DiagnosisFlag {
 }
 
 type ReflectionAction =
-  | 'adjust_cue'  | 'lower_floor'  | 'raise_target'
+  | 'adjust_cue'  | 'lower_floor'  | 'raise_floor'  | 'raise_target'
   | 'fill_cue'    | 'fill_identity'| 'pause'
   | 'archive'     | 'keep';
 
@@ -808,20 +808,27 @@ function reachedTotalMilestone(before: number, after: number, floor: number): nu
 - Derived from the rows, never stored, and worth no XP. Changing the floor changes the
   milestones ahead.
 
-### 4.9 Adjustment offer — `domain/adjustment.ts` (#198, ADR-0013)
+### 4.9 Adjustment offer — `domain/adjustment.ts` (#198, #205, ADR-0013)
 
 ```typescript
 function adjustmentFor(habit: Habit, entries: HabitEntry[], today: string, canRemind: boolean): Adjustment | null
+function raiseFor(habit: Habit, entries: HabitEntry[], today: string): Adjustment | null
 function nextAdjustment(habits: HabitWithEntries[], answered: Answered[], today: string, canRemind: boolean): Adjustment | null
 ```
 
-- Condition: a `forming` habit, `consecutiveMissCount` at `interventionConsecMiss` or more,
+- Condition of `shrink` and `reminder`: a `forming` habit, `consecutiveMissCount` at `interventionConsecMiss` or more,
   yesterday a miss, today in scope and without any row.
 - `shrink`: a count habit with a floor above 1. The offered floor is the floor divided by
   `TUNING.adjustment.floorDivisor`, rounded, at least 1. It stays until the user raises it.
 - `reminder`: the habit has no reminder and this browser can turn one on, and either
   깜빡함 is the most frequent reason in `windows.skipReason` days with `cueSkipThreshold`
   or more, or the habit has no amount to shrink.
+- `raise` (#205): a count habit, `forming` or `established`, without any row today, whose
+  sum reached the current floor on each of the last `raiseAfterDays` days. The offered
+  floor adds `raiseShare` of the floor, rounded, at least 1. It is not offered when it
+  would reach the target. It comes only when no habit gets the other two, and a habit
+  whose raise was declined is not offered another for `raiseQuietDays`. The new floor
+  holds from today on (ADR-0014).
 - One habit at a time, first in card order, and one answer a day. An answered habit is
   left alone for `TUNING.adjustment.quietDays`. Any committed `ReflectionSession` counts
   as an answer.
@@ -1038,7 +1045,7 @@ Artboards: the tab bar at the bottom of `ReToday`, `ReDashboard` and `ReJournal`
 
 ### 6.2 Today (`app/(tabs)/today.tsx`)
 
-Artboards: `ReToday` (one habit blank yesterday), `ReTodayYesterday` (three habits blank yesterday, list sheet open), `ReTodaySheet` (record sheet), `ReTodaySkip` (skip reason sheet), `ReTodayFreeLog` (끄적이기 sheet), `ReTodayStreak` (streak banner and toast), `ReTodayMilestone` (milestone popup), `ReTodayTotal` (total milestone popup), `ReTodayAdjust` (adjustment card), `ReTodayComeback` (comeback card).
+Artboards: `ReToday` (one habit blank yesterday), `ReTodayYesterday` (three habits blank yesterday, list sheet open), `ReTodaySheet` (record sheet), `ReTodaySkip` (skip reason sheet), `ReTodayFreeLog` (끄적이기 sheet), `ReTodayStreak` (streak banner and toast), `ReTodayMilestone` (milestone popup), `ReTodayTotal` (total milestone popup), `ReTodayAdjust` (adjustment card), `ReTodayRaise` (raise offer), `ReTodayComeback` (comeback card).
 
 On screen (#90, #91):
 
@@ -1054,6 +1061,7 @@ On screen (#90, #91):
   - The title "📖 독서 · 이틀 비었어요". From the third miss it counts: "3일 비었어요". From the seventh it reads "한동안 비었어요" (#201).
   - Shrink: "당분간 10쪽 대신 3쪽만 할까요?" with "3쪽만". One tap changes the floor.
   - Reminder: "요즘 깜빡한 날이 많았어요. 정한 시각에 알려 드릴까요?" with "시각 고르기". Without 깜빡함 the first sentence is gone. The button opens Habit Detail on the design edit sheet.
+  - Raise (`ReTodayRaise`, #205): the title "📖 독서 · 7일 연속 했어요" with the streak, "오늘부터 3쪽 대신 4쪽 할까요?" with "4쪽 하기". One tap changes the floor.
   - "그대로" leaves the design as it is.
   - "어제 했어요" opens the record sheet for yesterday. It shows only while yesterday is `missed`.
   - Either answer writes a `ReflectionSession` and closes the card.

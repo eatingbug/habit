@@ -19,6 +19,9 @@ import {
   LOAD_FAILED_NOTE,
   LOG_TYPE_LABELS,
   longDateLabel,
+  raiseBody,
+  raiseLabel,
+  raiseTitle,
   restLabel,
   SAVE_FAILED_NOTE,
   shrinkBody,
@@ -29,18 +32,20 @@ import {
   yesterdayBannerTitle,
 } from '@/config/copy';
 import { useRepository } from '@/context/RepositoryContext';
-import { adjustmentFor, isQuiet, nextAdjustment, smallerFloor } from '@/domain/adjustment';
+import { adjustmentFor, isQuiet, nextAdjustment, raiseFor, smallerFloor } from '@/domain/adjustment';
 import { isBackfilledRow, isBackfillableDate } from '@/domain/backfill';
 import {
   type ClassifiedDay,
   dayStates,
   isFloorMet,
+  withFloor,
 } from '@/domain/classify';
 import { isComebackDay } from '@/domain/comeback';
 import { addDays, compareDates, dateOf, mondayOf, weekdayOf } from '@/domain/dates';
 import { deleteOutcome, type DeleteOutcome } from '@/domain/deleteEffect';
 import { sortByDomainOrder } from '@/domain/feed';
 import type { HabitWithEntries } from '@/domain/score';
+import { computeStreak } from '@/domain/streak';
 import { habitTotal, nextTotalMilestone } from '@/domain/totalMilestone';
 import {
   localClock,
@@ -149,12 +154,12 @@ export interface YesterdayBlank {
   label: string;
 }
 
-/** The adjustment card (§4.9, #198): one habit missed two days or more in a row. */
+/** The adjustment card (§4.9): one habit missed two days or more (#198), or due a raise (#205). */
 export interface AdjustmentCard {
   /** "📖 독서 · 이틀 비었어요". */
   title: string;
   body: string;
-  /** "3쪽만" or "시각 고르기". */
+  /** "3쪽만", "시각 고르기" or "4쪽 하기". */
   acceptLabel: string;
   /** Is 어제 했어요 offered? Only while yesterday holds no record. */
   canFillYesterday: boolean;
@@ -880,7 +885,8 @@ export function useToday({
     !comebackDay &&
     loaded.rows.some(
       ({ habit }) =>
-        adjustmentFor(habit, loaded.history.get(habit.id) ?? [], today, canRemind) != null,
+        adjustmentFor(habit, loaded.history.get(habit.id) ?? [], today, canRemind) != null ||
+        raiseFor(habit, loaded.history.get(habit.id) ?? [], today) != null,
     );
 
   const needsSessions = adjustable || comebackDay;
@@ -1061,8 +1067,17 @@ export function useToday({
     earliest,
   };
 
-  const answered = (sessions?.list ?? []).flatMap(({ habitId, committedAt }) =>
-    committedAt == null ? [] : [{ habitId, date: localToday(new Date(committedAt)) }],
+  const answered = (sessions?.list ?? []).flatMap(
+    ({ habitId, committedAt, suggestedAction, chosenAction }) =>
+      committedAt == null
+        ? []
+        : [
+            {
+              habitId,
+              date: localToday(new Date(committedAt)),
+              declinedRaise: suggestedAction === 'raise_floor' && chosenAction === 'keep',
+            },
+          ],
   );
   const adjustment =
     !adjustable || sessions?.list == null || orderDraft != null
@@ -1167,6 +1182,10 @@ export function useToday({
     const { habit } = adjustment;
     if (adjustment.kind === 'shrink') {
       await answerAdjustment({ ...habit, floor: adjustment.floor }, 'lower_floor', 'lower_floor');
+      return null;
+    }
+    if (adjustment.kind === 'raise') {
+      await answerAdjustment(withFloor(habit, adjustment.floor, today), 'raise_floor', 'raise_floor');
       return null;
     }
     // A reminder is no part of the design snapshot, so the session reads `keep`.
@@ -1496,11 +1515,23 @@ export function useToday({
       adjustment == null
         ? null
         : {
-            title: adjustmentTitle(habitIcon(adjustment.habit), adjustment.habit.name, adjustment.misses),
+            title:
+              adjustment.kind === 'raise'
+                ? raiseTitle(
+                    habitIcon(adjustment.habit),
+                    adjustment.habit.name,
+                    computeStreak(loaded.history.get(adjustment.habit.id) ?? [], adjustment.habit, today),
+                  )
+                : adjustmentTitle(habitIcon(adjustment.habit), adjustment.habit.name, adjustment.misses),
             ...(adjustment.kind === 'shrink'
               ? {
                   body: shrinkBody(adjustment.habit.floor, adjustment.floor, adjustment.habit.floorUnit),
                   acceptLabel: shrinkLabel(adjustment.floor, adjustment.habit.floorUnit),
+                }
+              : adjustment.kind === 'raise'
+              ? {
+                  body: raiseBody(adjustment.habit.floor, adjustment.floor, adjustment.habit.floorUnit),
+                  acceptLabel: raiseLabel(adjustment.floor, adjustment.habit.floorUnit),
                 }
               : {
                   body: adjustment.forgot ? ADJUSTMENT_COPY.forgot : ADJUSTMENT_COPY.remind,
@@ -1512,7 +1543,8 @@ export function useToday({
     acceptAdjustment,
     keepDesign: async () => {
       if (adjustment == null) return;
-      await answerAdjustment(adjustment.habit, adjustment.kind === 'shrink' ? 'lower_floor' : 'keep', 'keep');
+      const suggested = { shrink: 'lower_floor', raise: 'raise_floor', reminder: 'keep' } as const;
+      await answerAdjustment(adjustment.habit, suggested[adjustment.kind], 'keep');
     },
     fillAdjustedYesterday: () => {
       if (adjustment != null) openRecord(adjustment.habit.id, 'yesterday');

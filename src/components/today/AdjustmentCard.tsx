@@ -6,7 +6,7 @@ import type { AdjustmentCard as Card } from '@/hooks/useToday';
 import { RADIUS, TAP_TARGET, TYPE } from '@/theme/redesignTokens';
 import { useTheme } from '@/theme/ThemeProvider';
 
-/** `.rec` — the adjustment Today offers after two misses in a row (§6.2, `ReTodayAdjust`). */
+/** `.rec` — the adjustment Today offers: `ReTodayAdjust` after misses, `ReTodayRaise` after a good week (§6.2). */
 export function AdjustmentCard({
   card,
   onAccept,

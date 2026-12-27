@@ -385,6 +385,24 @@
       "title": "오늘 · 돌아온 날 · 다크"
     },
     {
+      "file": "ReTodayRaise.dc.html",
+      "page": "page-3",
+      "x": 6300,
+      "y": 5920,
+      "w": 390,
+      "h": 940,
+      "title": "오늘 · 올리기 제안 · 라이트"
+    },
+    {
+      "file": "ReTodayRaise.dark.dc.html",
+      "page": "page-3",
+      "x": 6720,
+      "y": 5920,
+      "w": 390,
+      "h": 940,
+      "title": "오늘 · 올리기 제안 · 다크"
+    },
+    {
       "file": "ReSettings.dc.html",
       "page": "page-3",
       "x": 1800,

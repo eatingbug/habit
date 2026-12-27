@@ -234,6 +234,7 @@ export const REFLECTION_ACTION_LABELS: Record<ReflectionAction, string> = {
   adjust_cue: '언제·어디서 바꾸기',
   fill_identity: '하는 이유 적기',
   lower_floor: '최소량 줄이기',
+  raise_floor: '최소량 올리기',
   raise_target: '목표 올리기',
   pause: LIFECYCLE_LABELS.pause,
   archive: LIFECYCLE_LABELS.archive,
@@ -249,6 +250,7 @@ export const REFLECTION_ACTION_REASONS: Record<ReflectionAction, string> = {
   adjust_cue: '지금 정한 때가 자꾸 어긋나요. 더 잘 지켜지는 때로 옮겨 보세요.',
   fill_identity: '왜 하는지가 분명하면 내키지 않는 날에도 이어 가기 쉬워요.',
   lower_floor: '최소량을 못 할 수가 없을 만큼 낮추면 이어 가기가 쉬워져요.',
+  raise_floor: '최소량이 이미 몸에 붙었어요. 조금만 올려 보세요.',
   raise_target: '최소량은 이미 몸에 붙었어요. 조금 더 높은 목표를 걸어 보세요.',
   pause: LIFECYCLE_NOTE,
   archive: LIFECYCLE_NOTE,
@@ -922,6 +924,20 @@ export function shrinkBody(from: number, to: number, unit: string): string {
 
 export function shrinkLabel(to: number, unit: string): string {
   return `${to}${unit}만`;
+}
+
+/** "📖 독서 · 7일 연속 했어요" — the raise offer's title (#205). */
+export function raiseTitle(icon: string, name: string, days: number): string {
+  return `${icon} ${name} · ${days}일 연속 했어요`;
+}
+
+export function raiseBody(from: number, to: number, unit: string): string {
+  return `오늘부터 ${from}${unit} 대신 ${to}${unit} 할까요?`;
+}
+
+/** "4쪽 하기". No particle on the unit, which may end in any script. */
+export function raiseLabel(to: number, unit: string): string {
+  return `${to}${unit} 하기`;
 }
 
 /** "오늘 기록 2개" — the fold over the day's records. */
