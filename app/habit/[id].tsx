@@ -157,6 +157,7 @@ export default function HabitDetail() {
         {head.reflectLabel != null && <Button label={head.reflectLabel} variant="crit" block onPress={reflect} />}
 
         {hero != null && <HeroCard hero={hero} />}
+        {view.totalLine != null && <Chip label={view.totalLine} tone="stat" />}
 
         <View style={styles.pills}>
           {view.pills.map((pill) => (

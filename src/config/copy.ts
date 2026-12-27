@@ -708,7 +708,7 @@ export function totalAmount(habit: Pick<Habit, 'kind' | 'floorUnit'>, total: num
 }
 
 /**
- * "🏁 지금까지 780쪽 · 800쪽까지 20쪽" — a habit card's total line (§6.2). With nothing
+ * "🏁 지금까지 780쪽 · 800쪽까지 20쪽" — Habit Detail's total line (§6.5). With nothing
  * recorded yet it names the first milestone alone.
  */
 export function cardTotalLine(
@@ -863,9 +863,9 @@ export const TODAY_COPY = {
   foldClose: '접기',
 } as const;
 
-/** "✅ 3개 중 1개 했어요" — the count chip. */
+/** "✅ 1 / 3" — the count chip beside the title: habits done, then all of them. */
 export function countChipLabel(total: number, done: number): string {
-  return `✅ ${total}개 중 ${done}개 ${DAY_STATE_WORDS.done}`;
+  return `✅ ${done} / ${total}`;
 }
 
 /**
@@ -874,7 +874,7 @@ export function countChipLabel(total: number, done: number): string {
  */
 export function yesterdayBannerTitle(names: string[]): string {
   return names.length === 1
-    ? `🌙 어제 ${names[0]} 기록이 비어 있어요.`
+    ? `🌙 어제 ${names[0]} 기록이 비어 있어요`
     : `🌙 어제 기록이 빈 습관 ${names.length}개`;
 }
 
@@ -883,8 +883,8 @@ export const ADJUSTMENT_COPY = {
   forgot: '요즘 깜빡한 날이 많았어요. 정한 시각에 알려 드릴까요?',
   remind: '정한 시각에 알려 드릴까요?',
   pickTime: '시각 고르기',
-  keep: '그대로 하기',
-  didYesterday: '어제는 했어요',
+  keep: '그대로',
+  didYesterday: '어제 했어요',
 } as const;
 
 /** "📖 독서 · 이틀 비었어요". No particle on the name, which may end in any script. */
@@ -893,11 +893,11 @@ export function adjustmentTitle(icon: string, name: string, misses: number): str
 }
 
 export function shrinkBody(from: number, to: number, unit: string): string {
-  return `당분간 ${from}${unit} 대신 ${to}${unit}만 할까요? 작게라도 이어 가면 다시 붙기 쉬워요.`;
+  return `당분간 ${from}${unit} 대신 ${to}${unit}만 할까요?`;
 }
 
 export function shrinkLabel(to: number, unit: string): string {
-  return `${to}${unit}만 하기`;
+  return `${to}${unit}만`;
 }
 
 /** "오늘 기록 2개" — the fold over the day's records. */
@@ -905,14 +905,13 @@ export function foldLabel(count: number): string {
   return `${DAY_WORDS.today} 기록 ${count}개`;
 }
 
-/** The 언제·어디서 value on a habit card, with no label (§6.0 Screen words). */
-export function cueLine(cue: string): string {
-  return `🕐 언제 · ${cue}`;
-}
-
-/** The card's status words, mark first: ✓ 했어요, ★ 목표까지 했어요, − 못 했어요. */
-export function cardBadge(state: DayState): string | null {
-  return state === 'done' || state === 'over' || state === 'skip' ? dayStateBadge(state) : null;
+/** "🏁 20쪽 남음" — a habit card's distance to the next total milestone (§6.2). */
+export function milestoneLeftLine(
+  habit: Pick<Habit, 'kind' | 'floorUnit'>,
+  total: number,
+  next: number,
+): string {
+  return `🏁 ${totalAmount(habit, Number((next - total).toFixed(2)))} 남음`;
 }
 
 /**
@@ -1396,7 +1395,3 @@ export const ORDER_COPY = {
   retry: '다시 저장',
   failed: '순서를 저장하지 못했어요. 바꾼 순서는 그대로예요. 다시 저장해 주세요.',
 } as const;
-
-export function methodLine(method: string): string {
-  return `📝 어떻게 · ${method}`;
-}

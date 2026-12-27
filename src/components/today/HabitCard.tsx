@@ -1,13 +1,15 @@
 import { ArrowDown, ArrowUp, Plus } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Svg, { Circle } from 'react-native-svg';
 
-import { Card, ProgressBar } from '@/components/re';
 import type { TodayHabitRow } from '@/hooks/useToday';
-import { RADIUS, SPACE, TYPE } from '@/theme/redesignTokens';
+import { RADIUS, SPACE, TAP_TARGET, TYPE } from '@/theme/redesignTokens';
 import { useTheme } from '@/theme/ThemeProvider';
 
 export interface HabitCardProps {
   row: TodayHabitRow;
+  /** The first line of the list has no rule above it. */
+  first: boolean;
   /** The card itself: Habit Detail. */
   onOpen: () => void;
   /** `+` or ✓ — opens the record sheet. */
@@ -22,17 +24,16 @@ export interface HabitCardProps {
 }
 
 /**
- * A Today habit card (SPEC §6.2 Habit card, `ReToday`'s `.card.habit`): the icon on the
- * `accent` tint, the name with its status words, the separate 언제 and 어떻게 lines, the progress line
- * with its bar on one row, the total line, and the round button. Every word and the bar's ratio are the
- * hook's. Compact by ADR-0008: icon 40, button 44, padding 12.
+ * A Today habit card (SPEC §6.2 Habit card, `ReToday`'s `.hline`): one line of the list.
+ * The icon inside its progress ring, the name with the 언제 value, the status with the
+ * distance to the next milestone, and the round button. Every word and the ring's ratio
+ * are the hook's.
  */
-export function HabitCard({ row, onOpen, onPress, accessibilityLabel, order }: HabitCardProps) {
+export function HabitCard({ row, first, onOpen, onPress, accessibilityLabel, order }: HabitCardProps) {
   const { redesign } = useTheme();
-  const badgeColor = row.floorMet ? redesign.doneInk : redesign.muted;
 
   return (
-    <Card tone={row.floorMet ? 'ok' : undefined} style={styles.card}>
+    <View style={[styles.line, !first && { borderTopWidth: 1, borderTopColor: redesign.border }]}>
       {/* Behind the content, so no control is nested inside it. Off while reordering. */}
       {order == null && (
         <Pressable
@@ -42,29 +43,18 @@ export function HabitCard({ row, onOpen, onPress, accessibilityLabel, order }: H
           style={StyleSheet.absoluteFill}
         />
       )}
-      <View pointerEvents="none" style={[styles.icon, { backgroundColor: redesign.accentTint }]}>
-        <Text style={styles.iconText}>{row.icon}</Text>
-      </View>
+      <Ring ratio={row.progressRatio} done={row.floorMet} icon={row.icon} />
       <View pointerEvents="none" style={styles.grow}>
-        <Text style={[TYPE.title, { color: redesign.text }]}>
-          {row.habit.name}
-          {row.badge != null && (
-            <Text style={[TYPE.label, { color: badgeColor }]}>{`  ${row.badge}`}</Text>
+        <View style={styles.words}>
+          <Text numberOfLines={1} style={[TYPE.title, styles.name, { color: redesign.text }]}>{row.habit.name}</Text>
+          {row.cue != null && (
+            <Text numberOfLines={1} style={[TYPE.label, styles.cue, { color: redesign.muted }]}>{row.cue}</Text>
           )}
-        </Text>
-        {row.cueLine != null && <Text style={[TYPE.body, { color: redesign.muted }]}>{row.cueLine}</Text>}
-        {row.methodLine != null && <Text style={[TYPE.body, { color: redesign.muted }]}>{row.methodLine}</Text>}
-        {(row.progressLine != null || row.progressRatio != null) && (
-          <View style={styles.progress}>
-            {row.progressLine != null && (
-              <Text style={[TYPE.bodyStrong, styles.progressText, { color: redesign.text }]}>{row.progressLine}</Text>
-            )}
-            {row.progressRatio != null && (
-              <ProgressBar ratio={row.progressRatio} done={row.floorMet} style={styles.bar} />
-            )}
-          </View>
-        )}
-        <Text style={[TYPE.label, styles.total, { color: redesign.statInk }]}>{row.totalLine}</Text>
+        </View>
+        <View style={[styles.words, styles.wrap]}>
+          <Text style={[TYPE.bodyStrong, styles.number, { color: redesign.text }]}>{row.statusLine}</Text>
+          <Text style={[TYPE.label, styles.number, { color: redesign.statInk }]}>{row.milestoneLine}</Text>
+        </View>
       </View>
       {order != null ? (
         <View style={styles.moves}>
@@ -107,23 +97,53 @@ export function HabitCard({ row, onOpen, onPress, accessibilityLabel, order }: H
           <Plus size={24} strokeWidth={2.5} color="#fff" />
         )}
       </Pressable>}
-    </Card>
+    </View>
+  );
+}
+
+const STROKE = 4;
+const RADIUS_RING = (TAP_TARGET - STROKE) / 2;
+const CIRCUMFERENCE = 2 * Math.PI * RADIUS_RING;
+
+/** `.hring` — the icon in a ring on `inset`: an `accent` arc, `done` once the floor is met. */
+function Ring({ ratio, done, icon }: { ratio: number; done: boolean; icon: string }) {
+  const { redesign } = useTheme();
+  const center = TAP_TARGET / 2;
+  const circle = { cx: center, cy: center, r: RADIUS_RING, strokeWidth: STROKE, fill: 'none' };
+
+  return (
+    <View pointerEvents="none" style={styles.ring}>
+      <Svg width={TAP_TARGET} height={TAP_TARGET} style={StyleSheet.absoluteFill}>
+        <Circle {...circle} stroke={redesign.inset} />
+        {ratio > 0 && (
+          <Circle
+            {...circle}
+            stroke={done ? redesign.done : redesign.accent}
+            strokeLinecap="round"
+            strokeDasharray={`${CIRCUMFERENCE * ratio} ${CIRCUMFERENCE}`}
+            transform={`rotate(-90 ${center} ${center})`}
+          />
+        )}
+      </Svg>
+      <Text style={styles.iconText}>{icon}</Text>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  // `.habit` — `display:flex; align-items:center; gap:var(--space-md); padding:var(--space-md)`.
-  moves: { gap: SPACE.xs },
+  moves: { flexDirection: 'row', gap: SPACE.xs },
   move: { width: 44, height: 44, borderRadius: RADIUS.sm, alignItems: 'center', justifyContent: 'center' },
-  card: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, padding: SPACE.md },
-  icon: { width: 40, height: 40, borderRadius: RADIUS.md, alignItems: 'center', justifyContent: 'center' },
-  iconText: { fontSize: 22, lineHeight: 28 },
+  // `.hline` — `min-height:64px; gap:var(--space-md); padding:8px 0`.
+  line: { flexDirection: 'row', alignItems: 'center', gap: SPACE.md, minHeight: 64, paddingVertical: 8 },
+  ring: { width: TAP_TARGET, height: TAP_TARGET, alignItems: 'center', justifyContent: 'center' },
+  iconText: { fontSize: 20, lineHeight: 26 },
   grow: { flex: 1, minWidth: 0 },
-  // `.prog` — the progress words and the bar on one row. Long words push the bar below.
-  progress: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: SPACE.sm, marginTop: SPACE.xs },
-  progressText: { fontVariant: ['tabular-nums'] },
-  bar: { flex: 1, minWidth: 48, marginTop: 0 },
-  total: { fontVariant: ['tabular-nums'], marginTop: SPACE.xs },
+  words: { flexDirection: 'row', alignItems: 'baseline', columnGap: SPACE.sm },
+  wrap: { flexWrap: 'wrap' },
+  // The name takes the width it needs; the 언제 value gets what is left.
+  name: { flexShrink: 1 },
+  cue: { flex: 1, minWidth: 0 },
+  number: { fontVariant: ['tabular-nums'] },
   // `.act` — a 44px circle; ✓ at 22/800.
   action: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   check: { color: '#fff', fontSize: 22, fontWeight: '800', lineHeight: 26 },

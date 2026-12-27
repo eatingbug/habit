@@ -4,13 +4,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ADJUSTMENT_COPY,
   adjustmentTitle,
-  cardBadge,
   cardProgressLine,
-  cardTotalLine,
   countChipLabel,
-  cueLine,
-  methodLine,
+  milestoneLeftLine,
   DAY_STATE_WORDS,
+  dayStateBadge,
   DAY_WORDS,
   editTimeLabel,
   foldLabel,
@@ -117,24 +115,21 @@ export interface TodayHabitRow extends LogAffordances {
   day?: ClassifiedDay;
   /** The habit card's icon (`habitIcon`). */
   icon: string;
-  /** "🕐 언제 · 자기 전", or `null` when unset. */
-  cueLine: string | null;
-  methodLine: string | null;
-  /** "✓ 했어요", "★ 목표까지 했어요" or "− 못 했어요", or `null` (`cardBadge`). */
-  badge: string | null;
+  /** The 언제 value beside the name, or `null` when unset. */
+  cue: string | null;
   /**
-   * "6 / 10쪽", past the floor "15쪽 · 목표까지 15쪽", past the target "30쪽 · 목표 30쪽",
-   * or "아직이에요" on a yes/no habit not done yet. `null` on a yes/no habit that is
-   * done, whose badge says it all.
+   * "6 / 10쪽", past the floor "15쪽 · 목표까지 15쪽", past the target
+   * "★ 30쪽 · 목표 30쪽". A yes/no habit reads "아직이에요" or "✓ 했어요". A day skipped
+   * with a reason reads "− 못 했어요".
    */
-  progressLine: string | null;
+  statusLine: string;
   /**
-   * The bar's fill, 0..1 of the floor, then of the target once the floor is met. `null`
-   * on a yes/no habit, which has no bar.
+   * The ring's fill, 0..1 of the floor, then of the target once the floor is met. A
+   * yes/no habit is empty or full.
    */
-  progressRatio: number | null;
-  /** "🏁 지금까지 780쪽 · 800쪽까지 20쪽": the total through today (§4.8), whatever `date` is. */
-  totalLine: string;
+  progressRatio: number;
+  /** "🏁 20쪽 남음": what the total through today (§4.8) still needs, whatever `date` is. */
+  milestoneLine: string;
   /** The floor is met today: ✓ button, `done` border and bar (§6.0 Visual rules). */
   floorMet: boolean;
   /** False only on a yes/no habit already done today: its ✓ button is disabled (§6.2). */
@@ -156,9 +151,9 @@ export interface AdjustmentCard {
   /** "📖 독서 · 이틀 비었어요". */
   title: string;
   body: string;
-  /** "3쪽만 하기" or "시각 고르기". */
+  /** "3쪽만" or "시각 고르기". */
   acceptLabel: string;
-  /** Is 어제는 했어요 offered? Only while yesterday holds no record. */
+  /** Is 어제 했어요 offered? Only while yesterday holds no record. */
   canFillYesterday: boolean;
   /** An answer is being written. */
   busy: boolean;
@@ -171,13 +166,8 @@ export interface AdjustmentCard {
  */
 export interface YesterdayBanner {
   count: number;
-  /** "🌙 어제 명상 기록이 비어 있어요." or "🌙 어제 기록이 빈 습관 3개". */
+  /** "🌙 어제 명상 기록이 비어 있어요" or "🌙 어제 기록이 빈 습관 3개". */
   title: string;
-  /**
-   * The habit when exactly one is blank: 했어요 and 못 했어요 sit in the banner. `null`
-   * with two or more: one 채우기 opens the list sheet.
-   */
-  single: Habit | null;
   blanks: YesterdayBlank[];
 }
 
@@ -457,7 +447,7 @@ export interface TodayView {
   backToToday: { label: string; href: Href } | null;
   /** May the 끄적이기 button show? Today only — see `logFree`. */
   freeLogAvailable: boolean;
-  /** "✅ 3개 중 1개 했어요", or `null` with no habits. */
+  /** "✅ 1 / 3", or `null` with no habits. */
   countChip: string | null;
   /** "오늘 기록 2개" — the fold over `feed`. */
   foldLabel: string;
@@ -468,9 +458,9 @@ export interface TodayView {
    * a reminder was offered, `null` when the floor was shrunk or the write failed.
    */
   acceptAdjustment(): Promise<Href | null>;
-  /** 그대로 하기: the design stays, and the habit is left alone for a while. */
+  /** 그대로: the design stays, and the habit is left alone for a while. */
   keepDesign(): Promise<void>;
-  /** 어제는 했어요: the record sheet for yesterday. */
+  /** 어제 했어요: the record sheet for yesterday. */
   fillAdjustedYesterday(): void;
   /** The yesterday banner (#135), or `null` — see `YesterdayBanner`. */
   yesterdayBanner: YesterdayBanner | null;
@@ -646,23 +636,19 @@ function cardOf(
   const cue = habit.cue?.trim();
   const { total } = habitTotal(habit, history);
 
+  function statusLineOf(): string {
+    if (day?.state === 'skip') return dayStateBadge('skip');
+    if (!isCount) return floorMet ? dayStateBadge('done') : DAY_STATE_WORDS.pending;
+    const line = cardProgressLine({ sum, floor, unit: habit.floorUnit, target });
+    return target != null && sum >= target ? `★ ${line}` : line;
+  }
+
   return {
     icon: habitIcon(habit),
-    cueLine: cue != null && cue.length > 0 ? cueLine(cue) : null,
-    methodLine: habit.method?.trim() ? methodLine(habit.method.trim()) : null,
-    badge: day == null ? null : cardBadge(day.state),
-    progressLine: isCount
-      ? cardProgressLine({
-          sum,
-          floor,
-          unit: habit.floorUnit,
-          target,
-        })
-      : floorMet || day?.state === 'skip'
-        ? null
-        : DAY_STATE_WORDS.pending,
-    progressRatio: isCount ? Math.min(1, goal > 0 ? sum / goal : 0) : null,
-    totalLine: cardTotalLine(habit, total, nextTotalMilestone(total, habit.floor)),
+    cue: cue ? cue : null,
+    statusLine: statusLineOf(),
+    progressRatio: isCount ? Math.min(1, goal > 0 ? sum / goal : 0) : floorMet ? 1 : 0,
+    milestoneLine: milestoneLeftLine(habit, total, nextTotalMilestone(total, habit.floor)),
     floorMet,
     canLog: isCount || !floorMet,
   };
@@ -1131,7 +1117,6 @@ export function useToday({
       : {
           count: blanks.length,
           title: yesterdayBannerTitle(blanks.map((blank) => blank.habit.name)),
-          single: blanks.length === 1 ? blanks[0].habit : null,
           blanks,
         };
 

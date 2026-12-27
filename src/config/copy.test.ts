@@ -16,11 +16,9 @@ import {
   TODAY_COPY,
   TOOLTIPS,
   backfillTimeLabel,
-  cardBadge,
   cardProgressLine,
   celebrationLine,
   countChipLabel,
-  cueLine,
   deleteConfirmLines,
   editTimeLabel,
   foldLabel,
@@ -35,6 +33,7 @@ import {
   skipToastLines,
   starLine,
   undoToastLines,
+  milestoneLeftLine,
   yesterdayBannerTitle,
   type UndoToastFacts,
 } from './copy';
@@ -573,12 +572,12 @@ describe('오늘 화면 문구 (§6.2)', () => {
     });
   });
 
-  it('개수 칩은 "3개 중 1개 했어요"다', () => {
-    expect(countChipLabel(3, 1)).toBe('✅ 3개 중 1개 했어요');
+  it('개수 칩은 한 습관과 전체의 수다', () => {
+    expect(countChipLabel(3, 1)).toBe('✅ 1 / 3');
   });
 
   it('어제 배너 제목은 빈 습관이 하나면 이름을, 둘 이상이면 개수를 말한다 (#135)', () => {
-    expect(yesterdayBannerTitle(['명상'])).toBe('🌙 어제 명상 기록이 비어 있어요.');
+    expect(yesterdayBannerTitle(['명상'])).toBe('🌙 어제 명상 기록이 비어 있어요');
     expect(yesterdayBannerTitle(['독서', '명상', '스트레칭'])).toBe('🌙 어제 기록이 빈 습관 3개');
   });
 
@@ -594,16 +593,12 @@ describe('오늘 화면 문구 (§6.2)', () => {
   });
 
   it('카드의 표시와 진행 줄', () => {
-    expect(cardBadge('done')).toBe('✓ 했어요');
-    expect(cardBadge('over')).toBe('★ 목표까지 했어요');
-    expect(cardBadge('skip')).toBe('− 못 했어요');
-    expect(cardBadge('partial')).toBeNull();
-    expect(cardBadge('pending')).toBeNull();
     expect(cardProgressLine({ sum: 6, floor: 10, unit: '쪽' })).toBe('6 / 10쪽');
     expect(cardProgressLine({ sum: 15, floor: 10, unit: '쪽', target: 30 })).toBe('15쪽 · 목표까지 15쪽');
     expect(cardProgressLine({ sum: 2.1, floor: 1, unit: 'km', target: 3 })).toBe('2.1km · 목표까지 0.9km');
     expect(cardProgressLine({ sum: 30, floor: 10, unit: '쪽', target: 30 })).toBe('30쪽 · 목표 30쪽');
-    expect(cueLine('자기 전, 침대 옆에서')).toBe('🕐 언제 · 자기 전, 침대 옆에서');
+    expect(milestoneLeftLine({ kind: 'count', floorUnit: 'km' }, 4.2, 6)).toBe('🏁 1.8km 남음');
+    expect(milestoneLeftLine({ kind: 'binary', floorUnit: '' }, 17, 20)).toBe('🏁 3일 남음');
   });
 
   describe('recordResultLine — 이 양이 오늘 몫에 무엇을 하는지 (C7a)', () => {

@@ -15,7 +15,6 @@ export { FormField, type FormFieldProps } from './FormField';
 export { HelpIcon, HelpTip, type HelpTipProps } from './HelpTip';
 export { InputField, type InputFieldProps } from './InputField';
 export { Pill, type PillProps } from './Pill';
-export { ProgressBar, type ProgressBarProps } from './ProgressBar';
 export { RecordSheet, type RecordSheetProps } from './RecordSheet';
 export { ReminderField } from './ReminderField';
 export { SegmentedControl, type SegmentedControlProps } from './SegmentedControl';
