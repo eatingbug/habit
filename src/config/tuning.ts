@@ -58,6 +58,12 @@ export const TUNING = {
     quietDays: 7,
   },
 
+  // §4.10 — The comeback card on Today (#201).
+  comeback: {
+    /** A comeback follows this many days without a row on any habit. */
+    blankDays: 3,
+  },
+
   // §12.4 — Status-light thresholds.
   statusLight: {
     /** 🟡 at this many diagnosis flags or more. */

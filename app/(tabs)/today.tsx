@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Banner, Button, Card, Chip, HelpTip, RecordSheet, Sheet, SkipSheet } from '@/components/re';
 import { AdjustmentCard } from '@/components/today/AdjustmentCard';
+import { ComebackCard } from '@/components/today/ComebackCard';
 import { EditEntrySheet } from '@/components/today/EditEntrySheet';
 import { FreeLogSheet } from '@/components/today/FreeLogSheet';
 import { HabitCard } from '@/components/today/HabitCard';
@@ -86,6 +87,16 @@ export default function Today() {
           <Text style={[TYPE.body, { color: redesign.muted }]}>{LOADING_NOTE}</Text>
         ) : (
           <>
+            {view.comeback != null && (
+              <ComebackCard
+                card={view.comeback}
+                onOpen={(id) => router.push(`/habit/${id}`)}
+                onRecord={view.openRecord}
+                onRecordOffered={view.openComeback}
+                onSwap={view.swapComeback}
+              />
+            )}
+
             {view.adjustment != null && (
               <AdjustmentCard
                 card={view.adjustment}
@@ -124,7 +135,7 @@ export default function Today() {
               </View>
             )}
 
-            {view.rows.length > 0 && (
+            {view.rows.length > 0 && view.comeback == null && (
               <Card style={styles.list}>
                 {view.rows.map((row, index) => (
                   <HabitCard
@@ -180,7 +191,7 @@ export default function Today() {
                 onPress={view.openFreeLog}
               />
             )}
-            {view.orderEditor == null && view.failure == null && view.rows.length > 1 && (
+            {view.orderEditor == null && view.failure == null && view.comeback == null && view.rows.length > 1 && (
               <Button label={ORDER_COPY.edit} variant="text" onPress={view.startOrderEdit} style={styles.order} />
             )}
           </>

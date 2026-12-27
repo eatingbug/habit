@@ -5,6 +5,7 @@ import {
   ADJUSTMENT_COPY,
   adjustmentTitle,
   cardProgressLine,
+  comebackKeptLine,
   countChipLabel,
   milestoneLeftLine,
   DAY_STATE_WORDS,
@@ -18,6 +19,7 @@ import {
   LOAD_FAILED_NOTE,
   LOG_TYPE_LABELS,
   longDateLabel,
+  restLabel,
   SAVE_FAILED_NOTE,
   shrinkBody,
   shrinkLabel,
@@ -27,13 +29,14 @@ import {
   yesterdayBannerTitle,
 } from '@/config/copy';
 import { useRepository } from '@/context/RepositoryContext';
-import { adjustmentFor, nextAdjustment } from '@/domain/adjustment';
+import { adjustmentFor, isQuiet, nextAdjustment, smallerFloor } from '@/domain/adjustment';
 import { isBackfilledRow, isBackfillableDate } from '@/domain/backfill';
 import {
   type ClassifiedDay,
   dayStates,
   isFloorMet,
 } from '@/domain/classify';
+import { isComebackDay } from '@/domain/comeback';
 import { addDays, compareDates, dateOf, mondayOf, weekdayOf } from '@/domain/dates';
 import { deleteOutcome, type DeleteOutcome } from '@/domain/deleteEffect';
 import { sortByDomainOrder } from '@/domain/feed';
@@ -159,6 +162,19 @@ export interface AdjustmentCard {
   busy: boolean;
 }
 
+/** The comeback card (§4.10, #201): one habit, smaller, and the others folded. */
+export interface ComebackCard {
+  /** "그동안 쌓은 기록은 그대로 있어요", then "독서 780쪽, 턱걸이 135회" on a line of its own. */
+  keptLine: string;
+  /** The offered habit, with the offered floor as its floor. */
+  row: TodayHabitRow;
+  /** "10쪽", the habit's own floor, when a smaller one is offered. */
+  ownFloor: string | null;
+  /** The other habits, in card order, and their fold's label. */
+  rest: TodayHabitRow[];
+  restLabel: string;
+}
+
 /**
  * The yesterday banner (#135, §6.2): one banner over every habit whose yesterday is
  * `missed`, less the one the adjustment card already names. `null` when there is none,
@@ -262,7 +278,15 @@ export interface FreeDraft {
 
 /** What is open — the hook's only sheet state. Everything shown is derived from it. */
 type SheetIntent =
-  | { kind: 'record' | 'skip'; habitId: string; day: SheetDay; fromList: boolean; entryId: string }
+  | {
+      kind: 'record' | 'skip';
+      habitId: string;
+      day: SheetDay;
+      fromList: boolean;
+      entryId: string;
+      /** Opened from the comeback card: the smaller floor it offers. */
+      offeredFloor?: number;
+    }
   | { kind: 'yesterdayList' }
   | { kind: 'freeLog' }
   | { kind: 'edit'; id: string };
@@ -451,6 +475,12 @@ export interface TodayView {
   countChip: string | null;
   /** "오늘 기록 2개" — the fold over `feed`. */
   foldLabel: string;
+  /** The comeback card (#201), or `null`. It stands in for the habit list. */
+  comeback: ComebackCard | null;
+  /** 다른 습관으로 바꾸기: offer the next habit in card order. */
+  swapComeback(): void;
+  /** `+` on the comeback card: the record sheet, with the offered floor. */
+  openComeback(): void;
   /** The adjustment card (#198), or `null` — see `AdjustmentCard`. */
   adjustment: AdjustmentCard | null;
   /**
@@ -832,25 +862,34 @@ export function useToday({
   );
 
   /**
-   * The reflection sessions, read only while some habit qualifies for an adjustment:
-   * on most days there is none. `list: null` ⇒ not read, or the read failed, and no card
+   * The reflection sessions, read only on a comeback day or while some habit qualifies
+   * for an adjustment: on most days neither holds. `list: null` ⇒ not read, or the read failed, and no card
    * is offered. The outer `null` ⇒ not settled yet, which holds the first paint so the
    * card does not push the screen down after it.
    */
   const [sessions, setSessions] = useState<{ list: ReflectionSession[] | null } | null>(null);
   const canRemind = push.status() === 'ready';
+  const comebackDay =
+    date === today &&
+    isComebackDay(
+      loaded.rows.map(({ habit }) => ({ habit, entries: loaded.history.get(habit.id) ?? [] })),
+      today,
+    );
   const adjustable =
     date === today &&
+    !comebackDay &&
     loaded.rows.some(
       ({ habit }) =>
         adjustmentFor(habit, loaded.history.get(habit.id) ?? [], today, canRemind) != null,
     );
 
+  const needsSessions = adjustable || comebackDay;
+
   useEffect(() => {
     let cancelled = false;
 
     async function load() {
-      const list = adjustable
+      const list = needsSessions
         ? await Promise.all(
             histories.histories.map(({ habit }) => repository.getReflectionSessions(habit.id)),
           )
@@ -865,13 +904,13 @@ export function useToday({
     return () => {
       cancelled = true;
     };
-  }, [repository, histories.histories, adjustable]);
+  }, [repository, histories.histories, needsSessions]);
 
   // A failed read lowers `loading` too: a spinner that never ends reads as "no habits yet".
   const loading =
     histories.loading ||
     (freeLogs == null && failure == null) ||
-    (adjustable && sessions == null);
+    (needsSessions && sessions == null);
 
   const [orderDraft, setOrderDraft] = useState<{ original: string[]; ids: string[] } | null>(null);
   const [orderSaving, setOrderSaving] = useState(false);
@@ -1022,34 +1061,70 @@ export function useToday({
     earliest,
   };
 
+  const answered = (sessions?.list ?? []).flatMap(({ habitId, committedAt }) =>
+    committedAt == null ? [] : [{ habitId, date: localToday(new Date(committedAt)) }],
+  );
   const adjustment =
     !adjustable || sessions?.list == null || orderDraft != null
       ? null
       : nextAdjustment(
           loaded.rows.map(({ habit }) => ({ habit, entries: loaded.history.get(habit.id) ?? [] })),
-          sessions.list.flatMap(({ habitId, committedAt }) =>
-            committedAt == null ? [] : [{ habitId, date: localToday(new Date(committedAt)) }],
-          ),
+          answered,
           today,
           canRemind,
         );
+
+  /** How many times 다른 습관으로 바꾸기 was pressed. */
+  const [swaps, setSwaps] = useState(0);
+  /** The comeback's habit as offered, or `null`. It goes once anything is recorded today. */
+  const comebackRow =
+    comebackDay && !loaded.rows.some(({ day }) => day != null && day.entries.length > 0)
+      ? loaded.rows[swaps % loaded.rows.length]
+      : null;
+  // Not smaller when the sessions could not be read: it may have been made smaller already.
+  const comebackFloor =
+    comebackRow == null || sessions?.list == null || isQuiet(comebackRow.habit.id, answered, today)
+      ? null
+      : smallerFloor(comebackRow.habit);
+
+  function comebackCard(): ComebackCard | null {
+    if (comebackRow == null) return null;
+    const history = loaded.history.get(comebackRow.habit.id) ?? [];
+    const habit = { ...comebackRow.habit, floor: comebackFloor ?? comebackRow.habit.floor };
+    const affordances = logAffordances(habit, comebackRow.day);
+    const rest = loaded.rows.filter((row) => row !== comebackRow);
+    return {
+      keptLine: comebackKeptLine(
+        loaded.rows
+          .map((row) => ({
+            habit: row.habit,
+            total: habitTotal(row.habit, loaded.history.get(row.habit.id) ?? []).total,
+          }))
+          .filter(({ total }) => total > 0)
+          .slice(0, 2),
+      ),
+      row: { ...comebackRow, habit, ...affordances, ...cardOf(habit, comebackRow.day, affordances, history) },
+      ownFloor:
+        comebackFloor == null ? null : `${comebackRow.habit.floor}${comebackRow.habit.floorUnit}`,
+      rest,
+      restLabel: restLabel(rest.length),
+    };
+  }
+
   // The guard itself: two taps in one render share one `answering` value.
   const answeringRef = useRef(false);
   const [answering, setAnswering] = useState(false);
 
-  /**
-   * Record one answer as a reflection session, which is what keeps the card quiet
-   * afterwards. The habit goes first, for the reason `useReflection.commit` gives.
-   */
-  async function answerAdjustment(
+  /** The reflection session an answer is kept as, which is what keeps the card quiet afterwards. */
+  function answerSession(
+    id: string,
+    habit: Habit,
     next: Habit,
     suggestedAction: ReflectionAction,
     chosenAction: ReflectionAction,
-  ): Promise<boolean> {
-    if (adjustment == null || answeringRef.current) return false;
-    const { habit } = adjustment;
-    const session: ReflectionSession = {
-      id: newId(),
+  ): ReflectionSession {
+    return {
+      id,
       habitId: habit.id,
       weekOf: mondayOf(today),
       // No diagnosis was made: `missed` names no component (ADR-0002).
@@ -1060,6 +1135,17 @@ export function useToday({
       designAfter: snapshot(next),
       committedAt: now().toISOString(),
     };
+  }
+
+  /** The habit goes first, for the reason `useReflection.commit` gives. */
+  async function answerAdjustment(
+    next: Habit,
+    suggestedAction: ReflectionAction,
+    chosenAction: ReflectionAction,
+  ): Promise<boolean> {
+    if (adjustment == null || answeringRef.current) return false;
+    const { habit } = adjustment;
+    const session = answerSession(newId(), habit, next, suggestedAction, chosenAction);
     answeringRef.current = true;
     setAnswering(true);
     let wrote = false;
@@ -1108,8 +1194,13 @@ export function useToday({
               ?.state === 'missed',
         )
         .map((row) => ({ habit: row.habit, label: labelOf(row.habit) }));
-  /** The banner's and the list's: one habit is asked about once on a screen. */
-  const blanks = blankYesterday.filter(({ habit }) => habit.id !== adjustment?.habit.id);
+  /**
+   * The banner's and the list's: one habit is asked about once on a screen, and a
+   * comeback day asks about none.
+   */
+  const blanks = comebackDay
+    ? []
+    : blankYesterday.filter(({ habit }) => habit.id !== adjustment?.habit.id);
 
   const yesterdayBanner: YesterdayBanner | null =
     blanks.length === 0
@@ -1180,7 +1271,7 @@ export function useToday({
   const [intent, setIntent] = useState<SheetIntent | null>(null);
 
   /** The habit a record or skip sheet is about, on its day, with that day's affordances. */
-  function sheetTarget(habitId: string, day: SheetDay) {
+  function sheetTarget(habitId: string, day: SheetDay, offeredFloor?: number) {
     if (day === 'yesterday') {
       const blank = blankYesterday.find((b) => b.habit.id === habitId);
       if (blank == null) return null;
@@ -1194,6 +1285,10 @@ export function useToday({
       return { habit: blank.habit, affordances: logAffordances(blank.habit, dayRow) };
     }
     const row = rowFor(habitId);
+    if (row != null && offeredFloor != null) {
+      const habit = { ...row.habit, floor: offeredFloor };
+      return { habit, affordances: logAffordances(habit, row.day) };
+    }
     return row == null ? null : { habit: row.habit, affordances: row as LogAffordances };
   }
 
@@ -1235,7 +1330,7 @@ export function useToday({
         return { ...skipSheetView(target.habit, DAY_WORDS[open.day]), day: open.day };
       }
       case 'record': {
-        const target = sheetTarget(open.habitId, open.day);
+        const target = sheetTarget(open.habitId, open.day, open.offeredFloor);
         if (target == null) return null;
         return {
           ...recordSheetView({
@@ -1284,7 +1379,21 @@ export function useToday({
   async function recordFromSheet(amount: number, note?: string): Promise<void> {
     if (sheet?.kind !== 'record' || intent?.kind !== 'record') return;
     const isYesterday = sheet.day === 'yesterday';
-    await writeRecord(quick, sheet, amount, note, isYesterday ? yesterday : undefined, intent.entryId);
+    let habit = sheet.habit;
+    const own = rowFor(habit.id)?.habit;
+    if (intent.offeredFloor != null && own != null) {
+      if (amount >= own.floor) {
+        // The habit's own floor is met, so there is nothing to shrink.
+        habit = own;
+      } else {
+        // A failed write rejects, and the sheet's retry writes the same rows again.
+        await repository.upsertHabit(habit);
+        await repository.upsertReflectionSession(
+          answerSession(intent.entryId, own, habit, 'lower_floor', 'lower_floor'),
+        );
+      }
+    }
+    await writeRecord(quick, { ...sheet, habit }, amount, note, isYesterday ? yesterday : undefined, intent.entryId);
     setIntent(after(intent, isYesterday ? sheet.habit.id : null));
   }
 
@@ -1370,6 +1479,19 @@ export function useToday({
     freeLogAvailable,
     countChip: loaded.rows.length === 0 ? null : countChipLabel(loaded.rows.length, floorMetCount),
     foldLabel: foldLabel(loaded.feed.length),
+    comeback: comebackCard(),
+    swapComeback: () => setSwaps((count) => count + 1),
+    openComeback: () => {
+      if (comebackRow == null) return;
+      setIntent({
+        kind: 'record',
+        habitId: comebackRow.habit.id,
+        day: 'today',
+        fromList: false,
+        entryId: newId(),
+        offeredFloor: comebackFloor ?? undefined,
+      });
+    },
     adjustment:
       adjustment == null
         ? null

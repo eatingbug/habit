@@ -816,6 +816,18 @@ function nextAdjustment(habits: HabitWithEntries[], answered: Answered[], today:
   as an answer.
 - An offer is not a diagnosis. The session it writes carries no flags.
 
+### 4.10 Comeback day — `domain/comeback.ts` (#201)
+
+```typescript
+function isComebackDay(habits: HabitWithEntries[], today: string): boolean
+```
+
+- Condition: no habit shown on Today holds a row on the `TUNING.comeback.blankDays` days
+  before today, and one of them has activity before that. A reasoned skip is a row.
+- A record today does not end it, so the rest of the day stays quiet.
+- The offered floor is the smaller floor of §4.9. A habit answered within `quietDays`
+  is offered with its own floor.
+
 ---
 
 ## 5. Repository Interface
@@ -1015,15 +1027,20 @@ Artboards: the tab bar at the bottom of `ReToday`, `ReDashboard` and `ReJournal`
 
 ### 6.2 Today (`app/(tabs)/today.tsx`)
 
-Artboards: `ReToday` (one habit blank yesterday), `ReTodayYesterday` (three habits blank yesterday, list sheet open), `ReTodaySheet` (record sheet), `ReTodaySkip` (skip reason sheet), `ReTodayFreeLog` (끄적이기 sheet), `ReTodayStreak` (streak banner and toast), `ReTodayMilestone` (milestone popup), `ReTodayTotal` (total milestone popup), `ReTodayAdjust` (adjustment card).
+Artboards: `ReToday` (one habit blank yesterday), `ReTodayYesterday` (three habits blank yesterday, list sheet open), `ReTodaySheet` (record sheet), `ReTodaySkip` (skip reason sheet), `ReTodayFreeLog` (끄적이기 sheet), `ReTodayStreak` (streak banner and toast), `ReTodayMilestone` (milestone popup), `ReTodayTotal` (total milestone popup), `ReTodayAdjust` (adjustment card), `ReTodayComeback` (comeback card).
 
 On screen (#90, #91):
 
 - The question: 지금 무엇을 하면 되나.
 - Top: the date, the title "오늘 할 일" and a count chip on the right ("✅ 1 / 3", done of all).
 - A paused habit (잠깐 쉬기) is not shown on Today and is not counted in the count chip. It stays on Dashboard and Habit Detail.
+- Comeback card (`ReTodayComeback`, #201): on a comeback day (§4.10), one habit in place of the list until the first record of the day. The adjustment card and the yesterday banner stay away the whole day.
+  - "👋 다시 왔네요", "그동안 쌓은 기록은 그대로 있어요", "독서 780쪽, 턱걸이 135회" (the first two habits with a total) and "오늘은 이것 하나만 해 볼까요?". The blank days are not counted on screen.
+  - The offered habit is the first in card order. "다른 습관으로 바꾸기" offers the next one.
+  - A smaller floor shows with the own floor struck through: "0 / 3쪽 ~~10쪽~~". The `+` button opens the record sheet with the smaller floor. An amount below the own floor lowers the floor for good and writes a `ReflectionSession`. An amount at or above it changes nothing.
+  - The other habits fold under "나머지 습관 N개", closed by default.
 - Adjustment card (`ReTodayAdjust`, #198): one card above the yesterday banner, under the condition of §4.9. Today's date only, and not while the order is edited.
-  - The title "📖 독서 · 이틀 비었어요". From the third miss it counts: "3일 비었어요".
+  - The title "📖 독서 · 이틀 비었어요". From the third miss it counts: "3일 비었어요". From the seventh it reads "한동안 비었어요" (#201).
   - Shrink: "당분간 10쪽 대신 3쪽만 할까요?" with "3쪽만". One tap changes the floor.
   - Reminder: "요즘 깜빡한 날이 많았어요. 정한 시각에 알려 드릴까요?" with "시각 고르기". Without 깜빡함 the first sentence is gone. The button opens Habit Detail on the design edit sheet.
   - "그대로" leaves the design as it is.

@@ -887,9 +887,33 @@ export const ADJUSTMENT_COPY = {
   didYesterday: '어제 했어요',
 } as const;
 
-/** "📖 독서 · 이틀 비었어요". No particle on the name, which may end in any script. */
+/**
+ * "📖 독서 · 이틀 비었어요", and "한동안 비었어요" from a week on. No particle on the
+ * name, which may end in any script.
+ */
 export function adjustmentTitle(icon: string, name: string, misses: number): string {
-  return `${icon} ${name} · ${misses === 2 ? '이틀' : `${misses}일`} 비었어요`;
+  const span = misses === 2 ? '이틀' : misses < 7 ? `${misses}일` : '한동안';
+  return `${icon} ${name} · ${span} 비었어요`;
+}
+
+/** The comeback card's fixed words (§6.2, #201). */
+export const COMEBACK_COPY = {
+  title: '👋 다시 왔네요',
+  ask: '오늘은 이것 하나만 해 볼까요?',
+  swap: '다른 습관으로 바꾸기',
+} as const;
+
+/** "그동안 쌓은 기록은 그대로 있어요", then "독서 780쪽, 턱걸이 135회": each total given. */
+export function comebackKeptLine(
+  totals: { habit: Pick<Habit, 'name' | 'kind' | 'floorUnit'>; total: number }[],
+): string {
+  const amounts = totals.map(({ habit, total }) => `${habit.name} ${totalAmount(habit, total)}`);
+  return `그동안 쌓은 기록은 그대로 있어요\n${amounts.join(', ')}`;
+}
+
+/** "나머지 습관 4개" — the fold over the habits the comeback card leaves out. */
+export function restLabel(count: number): string {
+  return `나머지 습관 ${count}개`;
 }
 
 export function shrinkBody(from: number, to: number, unit: string): string {
